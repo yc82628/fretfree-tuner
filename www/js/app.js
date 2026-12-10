@@ -1,4 +1,4 @@
-import { detectPitch, median } from './pitch.js';
+import { detectPitch, downsample, PitchTracker } from './pitch.js';
 import { karplusStrong } from './synth.js';
 import { TUNINGS, STANDARD } from './tunings.js';
 import { noteToMidi, midiToFreq, freqToMidi, midiToName, centsOff, splitNote, pretty } from './notes.js';
@@ -26,9 +26,14 @@ const state = {
   tuned: new Set(),       // string indexes that reached "in tune"
 };
 
-let ctx = null, analyser = null, buf = null, source = null, micStream = null, rafId = 0, wakeLock = null;
-const history = [];
+const WINDOW = 4096;            // analysis window in samples at the ~48 kHz working rate
+const DETECT_INTERVAL_MS = 15;  // cap at ~60 readings a second
+
+let ctx = null, analyser = null, buf = null, work = null, source = null, micStream = null, rafId = 0, wakeLock = null;
+let decimation = 1, lastDetect = 0;
+const tracker = new PitchTracker();
 let silent = 0, inTuneSince = 0, lastTarget = -1;
+const rmsOf = (b) => { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i]; return Math.sqrt(s / b.length); };
 
 // ---------- helpers ----------
 
@@ -223,13 +228,17 @@ async function start() {
 }
 
 function attach(node) {
+  // Work at ~48 kHz whatever the device's rate (some PCs run mics at 96 kHz), so the
+  // 4096-sample analysis window is always ~85 ms: several cycles of even the lowest string.
+  decimation = Math.max(1, Math.round(ctx.sampleRate / 48000));
   analyser = ctx.createAnalyser();
-  analyser.fftSize = 4096;
+  analyser.fftSize = Math.min(32768, WINDOW * decimation);
   buf = new Float32Array(analyser.fftSize);
+  work = new Float32Array(WINDOW);
   node.connect(analyser);
   source = node;
   state.listening = true;
-  history.length = 0;
+  tracker.reset();
   silent = SILENCE_FRAMES;
   $('startBtn').textContent = 'Stop';
   $('startBtn').classList.add('listening');
@@ -275,18 +284,36 @@ function goIdle() {
   refreshStringClasses(-1);
 }
 
-function tick() {
+function tick(now = performance.now()) {
   rafId = requestAnimationFrame(tick);
+  // High-refresh screens call this up to 165x a second; ~60 readings a second is plenty
+  if (now - lastDetect < DETECT_INTERVAL_MS) return;
+  lastDetect = now;
+
   analyser.getFloatTimeDomainData(buf);
-  const r = detectPitch(buf, ctx.sampleRate);
+  downsample(buf, decimation, work);
+  const r = detectPitch(work, ctx.sampleRate / decimation);
+  const rms = r ? r.rms : rmsOf(work);
+  const f = tracker.update(r ? r.freq : null, rms, now, r ? r.clarity : 0);
+  const rec = debugLog && { t: Math.round(now), rms: +rms.toFixed(4) };
+
   if (!r) {
-    if (++silent === SILENCE_FRAMES) { history.length = 0; goIdle(); }
+    if (++silent === SILENCE_FRAMES) { tracker.reset(); goIdle(); }
+    if (rec) record(rec);
     return;
   }
   silent = 0;
-  history.push(r.freq);
-  if (history.length > 5) history.shift();
-  show(median(history));
+  if (f === null) { if (rec) record({ ...rec, raw: +r.freq.toFixed(2), clarity: +r.clarity.toFixed(3) }); return; }
+  const shown = show(f);
+  if (rec) record({ ...rec, raw: +r.freq.toFixed(2), clarity: +r.clarity.toFixed(3), ...shown });
+}
+
+// ---------- debug recorder (only with ?debug) ----------
+
+let debugLog = null;
+function record(entry) {
+  debugLog.push(entry);
+  if (debugLog.length > 30000) debugLog.shift();
 }
 
 function show(freq) {
@@ -337,6 +364,7 @@ function show(freq) {
   }
   lastTarget = idx;
   refreshStringClasses(idx);
+  return { shown: +freq.toFixed(2), target: label, cents: +c.toFixed(1) };
 }
 
 // ---------- settings ----------
@@ -361,7 +389,7 @@ function init() {
     store.set('tuning', state.tuningId);
     state.tuned.clear();
     state.locked = null;
-    history.length = 0;
+    tracker.reset();
     renderStrings();
     if (!state.listening) setNote(null);
   });
@@ -391,10 +419,25 @@ function init() {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  // Developer hook: open with ?debug, then call tunerDebug.tone(82.41) in the console
-  // to feed a test tone instead of the microphone.
+  // Developer hook: open with ?debug, then in the console:
+  //   tunerDebug.tone(82.41)  feed a test tone instead of the microphone
+  //   tunerDebug.log          every frame the detector saw (time, loudness, pitch, target, cents)
   if (new URLSearchParams(location.search).has('debug')) {
+    debugLog = [];
+    // On the local dev server, save the readings every 2 s so they can be analysed afterwards
+    if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+      let sent = 0;
+      setInterval(() => {
+        if (debugLog.length === sent) return;
+        sent = debugLog.length;
+        const body = JSON.stringify({ sampleRate: ctx?.sampleRate, userAgent: navigator.userAgent, log: debugLog });
+        fetch('/debug-log', { method: 'POST', body }).catch(() => {});
+      }, 2000);
+    }
     window.tunerDebug = {
+      get log() { return debugLog; },
+      clear() { debugLog.length = 0; },
+      sampleRate: () => ctx?.sampleRate,
       tone(freq, type = 'sawtooth') {
         if (state.listening) stop();
         const osc = audio().createOscillator();

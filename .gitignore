@@ -7,3 +7,4 @@ android/.gradle/
 *.p12
 keys/
 .DS_Store
+debug-log.json

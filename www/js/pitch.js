@@ -78,3 +78,74 @@ export function median(values) {
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
+
+/**
+ * Average every `factor` samples (a simple low-pass + downsample), e.g. 96 kHz -> 48 kHz.
+ * Keeps the analysis window the same length in time on every device.
+ */
+export function downsample(input, factor, out = new Float32Array(Math.floor(input.length / factor))) {
+  if (factor === 1) { out.set(input.subarray(0, out.length)); return out; }
+  for (let i = 0; i < out.length; i++) {
+    let s = 0;
+    const base = i * factor;
+    for (let k = 0; k < factor; k++) s += input[base + k];
+    out[i] = s / factor;
+  }
+  return out;
+}
+
+/**
+ * Turns frame-by-frame detections into a steady reading.
+ *
+ * Real-guitar testing showed that as a low string fades, laptop and phone mics lose the
+ * fundamental before the 2nd harmonic, so raw detection flips an octave up mid-note.
+ * A string can't jump an octave without being plucked again, so the tracker remembers the
+ * octave heard at the pluck and folds later octave jumps back, until it hears a new pluck.
+ */
+export class PitchTracker {
+  constructor({ historySize = 7, octaveTolerance = 80, onsetRatio = 1.6, envHalfLifeMs = 250, minOnsetRms = 0.01, anchorClarity = 0.95 } = {}) {
+    Object.assign(this, { historySize, octaveTolerance, onsetRatio, envHalfLifeMs, minOnsetRms, anchorClarity });
+    this.env = 0;
+    this.lastT = 0;
+    this.reset();
+  }
+
+  reset() {
+    this.history = [];
+    this.anchor = null;
+  }
+
+  /**
+   * @param {number|null} freq  raw detection for this frame (null = no pitch)
+   * @param {number}      rms   frame loudness
+   * @param {number}      t     time in ms
+   * @param {number}      [clarity=1]  detectPitch's clarity (1 = perfectly periodic)
+   * @returns {number|null}     smoothed frequency, or null if nothing to show this frame
+   */
+  update(freq, rms, t, clarity = 1) {
+    // Peak-following loudness envelope: a new pluck rises well above the decaying envelope
+    const dt = this.lastT ? Math.max(0, t - this.lastT) : 0;
+    this.lastT = t;
+    const decayed = this.env * Math.pow(0.5, dt / this.envHalfLifeMs);
+    if (rms > this.minOnsetRms && rms > decayed * this.onsetRatio) this.reset(); // new pluck
+    this.env = Math.max(rms, decayed);
+
+    if (!freq) return null;
+
+    // Pick noise right at the attack gives a few low-clarity, wrong-octave readings.
+    // Only a clean reading may set the octave; until then, show nothing.
+    const confident = clarity >= this.anchorClarity;
+    if (this.anchor) {
+      const c = 1200 * Math.log2(freq / this.anchor);
+      if (Math.abs(c - 1200) < this.octaveTolerance) freq /= 2;       // jumped an octave up
+      else if (Math.abs(c + 1200) < this.octaveTolerance) freq *= 2;  // jumped an octave down
+    } else if (!confident) {
+      return null;
+    }
+    this.history.push(freq);
+    if (this.history.length > this.historySize) this.history.shift();
+    const m = median(this.history);
+    if (confident && this.history.length >= 3) this.anchor = m;
+    return m;
+  }
+}
