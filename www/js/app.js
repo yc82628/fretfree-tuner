@@ -1,11 +1,13 @@
 import { detectPitch, downsample, PitchTracker } from './pitch.js';
-import { karplusStrong } from './synth.js';
 import { TUNINGS, STANDARD } from './tunings.js';
 import { noteToMidi, midiToFreq, freqToMidi, midiToName, centsOff, splitNote, pretty } from './notes.js';
 
-const IN_TUNE_CENTS = 5;      // within ±5 cents counts as in tune
-const IN_TUNE_HOLD_MS = 700;  // hold it there this long to earn the ✓
-const SILENCE_FRAMES = 45;    // ~0.75 s without a pitch -> go idle
+const IN_TUNE_CENTS = 5;        // within ±5 cents counts as in tune
+const IN_TUNE_HOLD_MS = 700;    // hold it there this long to earn the ✓
+const SILENCE_FRAMES = 45;      // ~0.75 s without a pitch -> go idle
+const METER_SPAN = 50;          // the meter shows ±50 cents
+const WINDOW = 4096;            // analysis window in samples at the ~48 kHz working rate
+const DETECT_INTERVAL_MS = 15;  // cap at ~60 readings a second
 
 const $ = (id) => document.getElementById(id);
 
@@ -20,14 +22,11 @@ const store = {
 const state = {
   tuningId: store.get('tuning', 'standard'),
   a4: store.get('a4', 440),
-  auto: store.get('auto', true),
+  auto: true,             // auto-detect the string; tapping a peg locks onto one
   locked: null,           // string index the tuner is locked to (when auto is off)
   listening: false,
   tuned: new Set(),       // string indexes that reached "in tune"
 };
-
-const WINDOW = 4096;            // analysis window in samples at the ~48 kHz working rate
-const DETECT_INTERVAL_MS = 15;  // cap at ~60 readings a second
 
 let ctx = null, analyser = null, buf = null, work = null, source = null, micStream = null, rafId = 0, wakeLock = null;
 let decimation = 1, lastDetect = 0;
@@ -41,11 +40,30 @@ const tuning = () => TUNINGS.find((t) => t.id === state.tuningId) || STANDARD;
 const stringFreqs = () => tuning().notes.map((n) => midiToFreq(noteToMidi(n), state.a4));
 const usesFlats = () => tuning().notes.some((n) => n.includes('b'));
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
+const stringNumber = (i) => tuning().notes.length - i; // index 0 = 6th string
+const shortName = (t) => t.name.replace(/\s*\(.*\)$/, '');
+const letters = (t) => t.notes.map((n) => pretty(splitNote(n).letter)).join(' ');
 
 function stepWords(delta) {
   const a = Math.abs(delta);
   const size = a === 1 ? 'a half step' : a === 2 ? 'a whole step' : `${a} semitones`;
   return `${size} ${delta < 0 ? 'down' : 'up'}`;
+}
+
+/** Plain-English list of what differs from standard tuning. */
+function changesText(t) {
+  if (t.chromatic) return '';
+  const changes = t.notes
+    .map((n, i) => ({ n, i, delta: noteToMidi(n) - noteToMidi(STANDARD.notes[i]) }))
+    .filter((c) => c.delta !== 0);
+  if (!changes.length) return '';
+  if (changes.length === t.notes.length && changes.every((c) => c.delta === changes[0].delta)) {
+    return `All strings ${stepWords(changes[0].delta)} from standard`;
+  }
+  if (changes.length > 2) return `${changes.length} strings retuned from standard`;
+  return changes.map((c) =>
+    `${ordinal(t.notes.length - c.i)} string ${pretty(splitNote(STANDARD.notes[c.i]).letter)} → ${pretty(splitNote(c.n).letter)} (${stepWords(c.delta)})`,
+  ).join(' · ');
 }
 
 function audio() {
@@ -54,35 +72,163 @@ function audio() {
   return ctx;
 }
 
-// ---------- gauge ----------
+// ---------- headstock ----------
+// A 3+3 headstock seen from the front: 6th string goes to the bottom-left post, 1st to the bottom-right.
 
-const CX = 150, CY = 160, R = 128, SPAN = 50; // ±50 cents across ±60°
-const DEG_PER_CENT = 60 / SPAN;
-const polar = (deg, r) => [CX + r * Math.sin((deg * Math.PI) / 180), CY - r * Math.cos((deg * Math.PI) / 180)];
+const HS = { w: 360, h: 350, nutY: 298, rows: [90, 165, 240], postX: [128, 232], pegX: [50, 310] };
+const THICKNESS = [3.2, 2.6, 2.1, 1.6, 1.25, 1.0];
 
-function buildGauge() {
-  const ticks = $('ticks');
-  for (let c = -SPAN; c <= SPAN; c += 5) {
-    const major = c % 25 === 0;
-    const [x1, y1] = polar(c * DEG_PER_CENT, R);
-    const [x2, y2] = polar(c * DEG_PER_CENT, R - (major ? 18 : c % 10 === 0 ? 12 : 7));
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => line.setAttribute(k, v.toFixed(1)));
-    line.setAttribute('class', major ? 'tick major' : 'tick');
-    ticks.append(line);
-  }
-  const a = IN_TUNE_CENTS * DEG_PER_CENT;
-  const [sx, sy] = polar(-a, R + 10), [ex, ey] = polar(a, R + 10);
-  $('zone').setAttribute('d', `M${sx.toFixed(1)} ${sy.toFixed(1)} A${R + 10} ${R + 10} 0 0 1 ${ex.toFixed(1)} ${ey.toFixed(1)}`);
+function stringGeometry(i) {
+  const left = i < 3;
+  const row = left ? 2 - i : i - 3;               // 6th, 5th, 4th: bottom→top on the left; 3rd, 2nd, 1st: top→bottom on the right
+  return {
+    nutX: 152.5 + i * 11,
+    postX: HS.postX[left ? 0 : 1],
+    pegX: HS.pegX[left ? 0 : 1],
+    y: HS.rows[left ? row : row],
+    wound: i < 3,
+  };
+}
+
+function buildHeadstock() {
+  const strings = [0, 1, 2, 3, 4, 5].map(stringGeometry);
+  const shafts = strings.map((s) =>
+    `<rect x="${Math.min(s.pegX, s.postX)}" y="${s.y - 3}" width="${Math.abs(s.postX - s.pegX)}" height="6" rx="3" fill="url(#shaft)"/>`).join('');
+  const posts = strings.map((s) =>
+    `<circle cx="${s.postX}" cy="${s.y}" r="9" fill="url(#metal)" stroke="#2b2f36"/><circle cx="${s.postX}" cy="${s.y}" r="3.2" fill="#2a2d33"/>`).join('');
+  const lines = strings.map((s, i) => {
+    const color = s.wound ? '#c9a56b' : '#d9dee5';
+    const attrs = `class="hs-string" data-i="${i}" stroke="${color}" stroke-width="${THICKNESS[i]}"`;
+    return `<line ${attrs} x1="${s.nutX}" y1="${HS.nutY}" x2="${s.postX}" y2="${s.y}"/>` +
+           `<line ${attrs} x1="${s.nutX}" y1="${HS.nutY}" x2="${s.nutX}" y2="${HS.h}"/>`;
+  }).join('');
+
+  $('headstockArt').setAttribute('viewBox', `0 0 ${HS.w} ${HS.h}`);
+  $('headstockArt').innerHTML = `
+    <defs>
+      <linearGradient id="wood" x1="0" x2="1">
+        <stop offset="0" stop-color="#3a2416"/><stop offset=".45" stop-color="#6a4327"/>
+        <stop offset=".7" stop-color="#57361f"/><stop offset="1" stop-color="#33200f"/>
+      </linearGradient>
+      <linearGradient id="board" x1="0" x2="1">
+        <stop offset="0" stop-color="#1a120c"/><stop offset=".5" stop-color="#2b1d12"/><stop offset="1" stop-color="#1a120c"/>
+      </linearGradient>
+      <radialGradient id="metal" cx=".35" cy=".35" r=".75">
+        <stop offset="0" stop-color="#f4f6f9"/><stop offset=".7" stop-color="#9aa1ab"/><stop offset="1" stop-color="#5f656e"/>
+      </radialGradient>
+      <linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#e3e7ec"/><stop offset="1" stop-color="#737a84"/>
+      </linearGradient>
+    </defs>
+    ${shafts}
+    <path d="M100,44 Q180,4 260,44 L252,262 Q246,286 216,298 L144,298 Q114,286 108,262 Z" fill="url(#wood)" stroke="#20140b" stroke-width="2"/>
+    <g fill="none" stroke="#000" stroke-opacity=".13" stroke-width="1.5">
+      <path d="M122,52 Q140,160 128,288"/><path d="M168,30 Q160,150 170,296"/>
+      <path d="M205,28 Q214,170 198,296"/><path d="M240,48 Q226,160 236,282"/>
+    </g>
+    <text x="180" y="50" text-anchor="middle" fill="#e6c98f" fill-opacity=".55" font-size="12" font-weight="800" letter-spacing="3">FRETFREE</text>
+    <rect x="146" y="${HS.nutY}" width="68" height="${HS.h - HS.nutY}" fill="url(#board)"/>
+    <rect x="146" y="336" width="68" height="3" fill="#b9bec6"/>
+    <rect x="144" y="${HS.nutY - 4}" width="72" height="7" rx="2" fill="#ece3cc"/>
+    ${posts}
+    ${lines}`;
+}
+
+function renderPegs() {
+  const t = tuning();
+  $('headstock').hidden = !!t.chromatic;
+  $('chromaticHint').hidden = !t.chromatic;
+  const wrap = $('pegButtons');
+  wrap.innerHTML = '';
+  t.notes.forEach((n, i) => {
+    const g = stringGeometry(i);
+    const { letter, octave } = splitNote(n);
+    const delta = noteToMidi(n) - noteToMidi(STANDARD.notes[i]);
+    const b = document.createElement('button');
+    b.className = 'peg';
+    b.dataset.index = i;
+    b.style.left = `${(g.pegX / HS.w) * 100}%`;
+    b.style.top = `${(g.y / HS.h) * 100}%`;
+    b.setAttribute('aria-label', `${ordinal(stringNumber(i))} string, ${pretty(n)}. Tap to lock the tuner to this string.`);
+    b.innerHTML = `<span>${pretty(letter)}<sub>${octave}</sub></span>` +
+      (delta ? `<span class="delta ${delta > 0 ? 'up' : ''}">${delta > 0 ? '+' : '−'}${Math.abs(delta)}</span>` : '');
+    b.addEventListener('click', () => onPegTap(i));
+    wrap.append(b);
+  });
+  refreshStrings(-1);
+}
+
+function refreshStrings(activeIdx) {
+  document.querySelectorAll('.peg').forEach((el) => {
+    const i = Number(el.dataset.index);
+    el.classList.toggle('active', i === activeIdx);
+    el.classList.toggle('locked', !state.auto && i === state.locked);
+    el.classList.toggle('tuned', state.tuned.has(i));
+  });
+  document.querySelectorAll('.hs-string').forEach((el) => {
+    el.classList.toggle('active', Number(el.dataset.i) === activeIdx);
+  });
+}
+
+function setAuto(on) {
+  state.auto = on;
+  if (on) state.locked = null;
+  else if (state.locked === null) state.locked = lastTarget >= 0 ? lastTarget : 0;
+  $('autoBtn').setAttribute('aria-pressed', String(on));
+  refreshStrings(state.listening ? lastTarget : -1);
+  if (!state.listening || silent >= SILENCE_FRAMES) goIdle();
+}
+
+function onPegTap(i) {
+  if (!state.auto && state.locked === i) { setAuto(true); return; } // tap the locked string again to unlock
+  state.locked = i;
+  setAuto(false);
+}
+
+// ---------- tuning picker ----------
+
+function renderTuningBar() {
+  const t = tuning();
+  $('tuningName').textContent = shortName(t);
+  $('tuningNotes').textContent = t.chromatic ? 'Any note' : letters(t);
+  $('tuningChanges').textContent = changesText(t);
+}
+
+function renderTuningList() {
+  $('tuningList').innerHTML = TUNINGS.map((t) => {
+    const notes = t.chromatic ? '' : t.notes.map((n, i) =>
+      `<span class="${noteToMidi(n) !== noteToMidi(STANDARD.notes[i]) ? 'changed' : ''}">${pretty(splitNote(n).letter)}</span>`).join('');
+    return `<button class="tuning-item" role="option" data-id="${t.id}" aria-selected="${t.id === state.tuningId}">
+      <span class="ti-head"><span class="ti-name">${shortName(t)}</span><span class="ti-notes">${notes}</span></span>
+      <span class="ti-about">${t.about}${changesText(t) ? ' ' + changesText(t) + '.' : ''}</span>
+    </button>`;
+  }).join('');
+}
+
+function selectTuning(id) {
+  state.tuningId = id;
+  store.set('tuning', id);
+  state.tuned.clear();
+  state.locked = null;
+  state.auto = true;
+  $('autoBtn').setAttribute('aria-pressed', 'true');
+  tracker.reset();
+  renderTuningBar();
+  renderPegs();
+  goIdle();
+}
+
+// ---------- meter ----------
+
+function setMeterState(cls) {
+  document.querySelector('.app').className = 'app' + (cls ? ' ' + cls : '');
 }
 
 function setNeedle(cents) {
-  const c = Math.max(-SPAN, Math.min(SPAN, cents));
-  $('needle').style.transform = `rotate(${(c * DEG_PER_CENT).toFixed(2)}deg)`;
-}
-
-function setMeterClass(cls) {
-  $('meter').className = 'card meter' + (cls ? ' ' + cls : '');
+  const c = Math.max(-METER_SPAN, Math.min(METER_SPAN, cents));
+  $('indicator').style.left = `${50 + (c / METER_SPAN) * 50}%`;
+  const rc = Math.round(cents);
+  $('centsLabel').textContent = rc > 0 ? `+${rc}` : rc < 0 ? `−${-rc}` : '0';
 }
 
 function setNote(name) {
@@ -92,117 +238,37 @@ function setNote(name) {
   $('noteOctave').textContent = octave;
 }
 
-// ---------- tuning UI ----------
-
-function renderTuningSelect() {
-  const sel = $('tuningSelect');
-  sel.innerHTML = TUNINGS.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
-  sel.value = tuning().id;
+function buildTicks() {
+  const ticks = $('ticks');
+  for (let c = -METER_SPAN; c <= METER_SPAN; c += 5) {
+    const el = document.createElement('div');
+    el.className = 'tick' + (c % 25 === 0 ? ' major' : c % 10 === 0 ? ' mid' : '');
+    el.style.left = `${50 + (c / METER_SPAN) * 50}%`;
+    ticks.append(el);
+  }
 }
 
-function describeTuning(t) {
-  if (t.chromatic) return t.about;
-  const std = STANDARD.notes;
-  const changes = t.notes
-    .map((n, i) => ({ n, i, delta: noteToMidi(n) - noteToMidi(std[i]) }))
-    .filter((c) => c.delta !== 0);
-  let html = t.about;
-  if (!changes.length) return html;
-  const allSame = changes.length === t.notes.length && changes.every((c) => c.delta === changes[0].delta);
-  if (allSame) {
-    html += ` <b>All strings ${stepWords(changes[0].delta)}</b> from standard.`;
+function goIdle() {
+  setMeterState('idle');
+  setNeedle(0);
+  inTuneSince = 0;
+  const t = tuning();
+  if (!state.auto && state.locked !== null && !t.chromatic) {
+    setNote(t.notes[state.locked]);
+    $('status').textContent = state.listening
+      ? `Pluck the ${ordinal(stringNumber(state.locked))} string`
+      : `Locked to the ${ordinal(stringNumber(state.locked))} string`;
   } else {
-    html += ' From standard: ' + changes.map((c) =>
-      `<b>${ordinal(t.notes.length - c.i)} string ${pretty(std[c.i])} → ${pretty(c.n)}</b> (${stepWords(c.delta)})`).join(', ') + '.';
+    if (!state.listening) setNote(null);
+    $('status').textContent = state.listening ? 'Pluck a string…' : 'Tap the mic, then pluck a string';
   }
-  return html;
+  $('detail').innerHTML = '&nbsp;';
+  refreshStrings(-1);
 }
 
-function renderStrings() {
-  const t = tuning();
-  $('tuningDesc').innerHTML = describeTuning(t);
-  $('stringsCard').classList.toggle('hidden', !!t.chromatic);
-  const row = $('stringRow');
-  row.innerHTML = '';
-  t.notes.forEach((n, i) => {
-    const delta = noteToMidi(n) - noteToMidi(STANDARD.notes[i]);
-    const num = t.notes.length - i;
-    const b = document.createElement('button');
-    b.className = 'string';
-    b.dataset.index = i;
-    b.title = `${ordinal(num)} string: ${pretty(n)}` + (delta ? ` (${stepWords(delta)} from standard)` : '');
-    b.innerHTML =
-      `<span class="s-num">${ordinal(num)}</span>` +
-      `<span class="s-note">${pretty(splitNote(n).letter)}</span>` +
-      `<span class="s-oct">${pretty(n)}</span>` +
-      (delta ? `<span class="s-delta ${delta > 0 ? 'up' : ''}">${delta > 0 ? '+' : '−'}${Math.abs(delta)}</span>` : '');
-    b.addEventListener('click', () => onStringTap(i));
-    row.append(b);
-  });
-  refreshStringClasses(-1);
-}
-
-function refreshStringClasses(activeIdx) {
-  document.querySelectorAll('.string').forEach((el) => {
-    const i = Number(el.dataset.index);
-    el.classList.toggle('active', i === activeIdx);
-    el.classList.toggle('locked', !state.auto && i === state.locked);
-    el.classList.toggle('tuned', state.tuned.has(i));
-  });
-}
-
-function onStringTap(i) {
-  const f = stringFreqs()[i];
-  playPluck(f);
-  flash(i);
-  if (!state.auto) {
-    state.locked = i;
-    refreshStringClasses(lastTarget);
-    if (!state.listening) setNote(tuning().notes[i]);
-  }
-}
-
-function flash(i, ms = 500) {
-  const el = document.querySelector(`.string[data-index="${i}"]`);
-  if (!el) return;
-  el.classList.add('playing');
-  setTimeout(() => el.classList.remove('playing'), ms);
-}
-
-// ---------- reference tones ----------
-
-const pluckCache = new Map();
-
-function playPluck(freq, delay = 0) {
-  const ac = audio();
-  const key = `${freq.toFixed(3)}@${ac.sampleRate}`;
-  let ab = pluckCache.get(key);
-  if (!ab) {
-    const data = karplusStrong(freq, ac.sampleRate, { duration: 4 });
-    ab = ac.createBuffer(1, data.length, ac.sampleRate);
-    ab.copyToChannel(data, 0);
-    pluckCache.set(key, ab);
-  }
-  const src = ac.createBufferSource();
-  src.buffer = ab;
-  const gain = ac.createGain();
-  gain.gain.value = 0.9;
-  src.connect(gain).connect(ac.destination);
-  src.start(ac.currentTime + delay);
-}
-
-/** Play each string low to high, then strum them together. */
-function playWholeTuning() {
-  const t = tuning();
-  if (t.chromatic) return;
-  const freqs = stringFreqs();
-  const gap = 0.55;
-  freqs.forEach((f, i) => {
-    playPluck(f, i * gap);
-    setTimeout(() => flash(i, 450), i * gap * 1000);
-  });
-  const strumAt = freqs.length * gap + 0.25;
-  freqs.forEach((f, i) => playPluck(f, strumAt + i * 0.035));
+function showError(msg) {
+  setMeterState('err');
+  $('status').textContent = msg;
 }
 
 // ---------- listening ----------
@@ -215,7 +281,7 @@ async function start() {
   const ac = audio();
   try {
     micStream = await navigator.mediaDevices.getUserMedia({
-      // Phone call processing (echo cancel, noise suppression, auto gain) mangles musical notes
+      // Phone-call processing (echo cancel, noise suppression, auto gain) mangles musical notes
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
   } catch (err) {
@@ -240,8 +306,9 @@ function attach(node) {
   state.listening = true;
   tracker.reset();
   silent = SILENCE_FRAMES;
-  $('startBtn').textContent = 'Stop';
+  $('startLabel').textContent = 'Listening… tap to stop';
   $('startBtn').classList.add('listening');
+  $('startBtn').setAttribute('aria-label', 'Stop tuner');
   goIdle();
   requestWakeLock();
   tick();
@@ -255,33 +322,16 @@ function stop() {
   source?.disconnect();
   source = null;
   state.listening = false;
-  $('startBtn').textContent = 'Start tuner';
+  $('startLabel').textContent = 'Start tuner';
   $('startBtn').classList.remove('listening');
+  $('startBtn').setAttribute('aria-label', 'Start tuner');
   wakeLock?.release().catch(() => {});
   wakeLock = null;
-  setMeterClass('idle');
-  setNeedle(0);
-  $('status').textContent = 'Tap “Start tuner”, then play a string';
-  $('detail').innerHTML = '&nbsp;';
-  refreshStringClasses(-1);
-}
-
-function showError(msg) {
-  setMeterClass('err');
-  $('status').textContent = msg;
+  goIdle();
 }
 
 async function requestWakeLock() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
-}
-
-function goIdle() {
-  setMeterClass('idle');
-  setNeedle(0);
-  $('status').textContent = 'Play a string…';
-  $('detail').innerHTML = '&nbsp;';
-  inTuneSince = 0;
-  refreshStringClasses(-1);
 }
 
 function tick(now = performance.now()) {
@@ -308,14 +358,6 @@ function tick(now = performance.now()) {
   if (rec) record({ ...rec, raw: +r.freq.toFixed(2), clarity: +r.clarity.toFixed(3), ...shown });
 }
 
-// ---------- debug recorder (only with ?debug) ----------
-
-let debugLog = null;
-function record(entry) {
-  debugLog.push(entry);
-  if (debugLog.length > 30000) debugLog.shift();
-}
-
 function show(freq) {
   const t = tuning();
   let target, label, idx = -1;
@@ -338,22 +380,20 @@ function show(freq) {
   }
 
   const c = centsOff(freq, target);
+  const a = Math.abs(c);
   const heard = midiToName(freqToMidi(freq, state.a4), usesFlats());
   setNote(label);
   setNeedle(c);
 
-  const a = Math.abs(c);
   if (a <= IN_TUNE_CENTS) {
-    setMeterClass('ok');
+    setMeterState('ok');
     $('status').textContent = 'In tune ✓';
   } else {
-    setMeterClass(a > 25 ? 'bad' : 'warn');
+    setMeterState(a > 25 ? 'bad' : 'warn');
     const far = a > 100 ? (c < 0 ? 'Way too low' : 'Way too high') : (c < 0 ? 'Too low' : 'Too high');
     $('status').textContent = c < 0 ? `${far} — tighten ↑` : `${far} — loosen ↓`;
   }
-  const rc = Math.round(c);
-  $('detail').textContent =
-    `${freq.toFixed(1)} Hz · ${rc > 0 ? '+' : rc < 0 ? '−' : '±'}${Math.abs(rc)} cents · hearing ${pretty(heard.letter)}${heard.octave}`;
+  $('detail').textContent = `${freq.toFixed(1)} Hz · hearing ${pretty(heard.letter)}${heard.octave}`;
 
   // Earn a ✓ on the string after holding it in tune
   if (idx >= 0 && a <= IN_TUNE_CENTS) {
@@ -363,8 +403,16 @@ function show(freq) {
     inTuneSince = 0;
   }
   lastTarget = idx;
-  refreshStringClasses(idx);
+  refreshStrings(idx);
   return { shown: +freq.toFixed(2), target: label, cents: +c.toFixed(1) };
+}
+
+// ---------- debug recorder (only with ?debug) ----------
+
+let debugLog = null;
+function record(entry) {
+  debugLog.push(entry);
+  if (debugLog.length > 30000) debugLog.shift();
 }
 
 // ---------- settings ----------
@@ -378,31 +426,27 @@ function setA4(v) {
 // ---------- wire up ----------
 
 function init() {
-  buildGauge();
-  renderTuningSelect();
-  renderStrings();
-  $('autoToggle').checked = state.auto;
+  buildTicks();
+  buildHeadstock();
+  renderTuningBar();
+  renderPegs();
   setA4(state.a4);
+  goIdle();
 
-  $('tuningSelect').addEventListener('change', (e) => {
-    state.tuningId = e.target.value;
-    store.set('tuning', state.tuningId);
-    state.tuned.clear();
-    state.locked = null;
-    tracker.reset();
-    renderStrings();
-    if (!state.listening) setNote(null);
+  $('tuningBtn').addEventListener('click', () => { renderTuningList(); $('tuningSheet').showModal(); });
+  $('tuningList').addEventListener('click', (e) => {
+    const item = e.target.closest('.tuning-item');
+    if (!item) return;
+    selectTuning(item.dataset.id);
+    $('tuningSheet').close();
   });
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+  // Tap outside a sheet to close it
+  document.querySelectorAll('dialog.sheet').forEach((d) =>
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
-  $('autoToggle').addEventListener('change', (e) => {
-    state.auto = e.target.checked;
-    store.set('auto', state.auto);
-    if (!state.auto && state.locked === null) state.locked = lastTarget >= 0 ? lastTarget : 0;
-    refreshStringClasses(lastTarget);
-  });
-
+  $('autoBtn').addEventListener('click', () => setAuto(!state.auto));
   $('startBtn').addEventListener('click', () => (state.listening ? stop() : start()));
-  $('playAllBtn').addEventListener('click', playWholeTuning);
 
   $('settingsBtn').addEventListener('click', () => $('settings').showModal());
   $('a4Input').addEventListener('change', (e) => setA4(e.target.value));
@@ -437,7 +481,6 @@ function init() {
     window.tunerDebug = {
       get log() { return debugLog; },
       clear() { debugLog.length = 0; },
-      sampleRate: () => ctx?.sampleRate,
       tone(freq, type = 'sawtooth') {
         if (state.listening) stop();
         const osc = audio().createOscillator();

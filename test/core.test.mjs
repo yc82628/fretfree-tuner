@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { detectPitch } from '../www/js/pitch.js';
-import { karplusStrong } from '../www/js/synth.js';
 import { noteToMidi, midiToFreq, centsOff } from '../www/js/notes.js';
 import { TUNINGS } from '../www/js/tunings.js';
 
@@ -48,21 +47,4 @@ test('silence and noise give no reading', () => {
   let s = 1;
   const noise = Float32Array.from({ length: FRAME }, () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32 - 0.5));
   assert.equal(detectPitch(noise, SR), null);
-});
-
-test('every reference tone in every tuning is in tune (within 2 cents)', () => {
-  for (const sr of [44100, 48000]) {
-    for (const t of TUNINGS) {
-      for (const n of t.notes) {
-        const target = midiToFreq(noteToMidi(n));
-        const tone = karplusStrong(target, sr, { duration: 1 });
-        // Skip the pick attack, measure the ringing string
-        const frame = tone.subarray(Math.floor(0.3 * sr), Math.floor(0.3 * sr) + FRAME);
-        const r = detectPitch(frame, sr);
-        assert.ok(r, `${t.id} ${n}: no pitch`);
-        const c = centsOff(r.freq, target);
-        assert.ok(Math.abs(c) < 2, `${t.id} ${n} @${sr}: ${c.toFixed(2)} cents off`);
-      }
-    }
-  }
 });

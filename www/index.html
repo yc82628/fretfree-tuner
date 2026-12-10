@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1014">
-  <meta name="description" content="A free, open-source guitar tuner with alternate tunings and reference tones. No ads, no subscriptions.">
+  <meta name="description" content="A free, open-source guitar tuner. No ads, no subscriptions.">
   <title>FretFree Tuner</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -15,7 +15,7 @@
   <main class="app">
     <header class="top">
       <div class="brand">
-        <img src="icons/icon.svg" alt="" width="28" height="28">
+        <img src="icons/icon.svg" alt="" width="26" height="26">
         <span>FretFree</span>
       </div>
       <button id="settingsBtn" class="icon-btn" aria-label="Settings" title="Settings">
@@ -23,50 +23,63 @@
       </button>
     </header>
 
-    <section class="card tuning-picker">
-      <label for="tuningSelect">Tuning</label>
-      <select id="tuningSelect"></select>
-      <p id="tuningDesc" class="tuning-desc"></p>
-    </section>
+    <div class="tuning-bar">
+      <button id="tuningBtn" class="tuning-pill" aria-haspopup="dialog">
+        <span class="pill-kicker">Guitar</span>
+        <span id="tuningName" class="pill-name">Standard</span>
+        <span id="tuningNotes" class="pill-notes">E A D G B E</span>
+        <svg class="chev" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+      <button id="autoBtn" class="auto-pill" aria-pressed="true" title="Auto: detect which string you're playing. Tap a string to lock onto it.">
+        <span class="dot"></span>Auto
+      </button>
+    </div>
+    <p id="tuningChanges" class="tuning-changes"></p>
 
-    <section id="meter" class="card meter idle" aria-live="polite">
-      <svg id="gauge" viewBox="0 0 300 172" aria-hidden="true">
-        <path id="zone" class="zone"/>
-        <g id="ticks"></g>
-        <text x="22" y="122" class="gauge-label">♭</text>
-        <text x="270" y="122" class="gauge-label">♯</text>
-        <g id="needle"><line x1="150" y1="160" x2="150" y2="44"/></g>
-        <circle class="hub" cx="150" cy="160" r="7"/>
-      </svg>
-      <div class="readout">
-        <div class="note"><span id="noteName">–</span><sub id="noteOctave"></sub></div>
-        <div id="status" class="status">Tap “Start tuner”, then play a string</div>
-        <div id="detail" class="detail">&nbsp;</div>
+    <section id="meter" class="meter idle" aria-live="polite">
+      <div class="note"><span id="noteName">–</span><sub id="noteOctave"></sub></div>
+      <div class="scale" aria-hidden="true">
+        <div class="zone"></div>
+        <div id="ticks" class="ticks"></div>
+        <span class="flat">♭</span><span class="sharp">♯</span>
+        <div id="indicator" class="indicator"><span id="centsLabel">0</span></div>
       </div>
+      <div id="status" class="status">Tap the mic, then pluck a string</div>
+      <div id="detail" class="detail">&nbsp;</div>
     </section>
 
-    <section id="stringsCard" class="card strings">
-      <div class="strings-head">
-        <span>Strings <small>· tap to hear</small></span>
-        <label class="switch" title="Off: tap a string to lock the tuner to it">
-          <input type="checkbox" id="autoToggle" checked>
-          <span>Auto-detect</span>
-        </label>
-      </div>
-      <div id="stringRow" class="string-row"></div>
+    <section id="headstock" class="headstock">
+      <svg id="headstockArt" viewBox="0 0 360 380" aria-hidden="true"></svg>
+      <div id="pegButtons"></div>
+    </section>
+    <section id="chromaticHint" class="chromatic-hint" hidden>
+      Chromatic mode: play any note on any instrument.
     </section>
 
-    <section class="controls">
-      <button id="startBtn" class="primary">Start tuner</button>
-      <button id="playAllBtn" class="secondary">▶ Hear this tuning</button>
-    </section>
+    <div class="controls">
+      <button id="startBtn" class="mic-btn" aria-label="Start tuner">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z"/></svg>
+        <span id="startLabel">Start tuner</span>
+      </button>
+    </div>
 
     <footer>Free &amp; open source · No ads · No subscriptions</footer>
   </main>
 
-  <dialog id="settings">
+  <dialog id="tuningSheet" class="sheet">
+    <div class="sheet-head">
+      <h2>Guitar tunings</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div id="tuningList" class="tuning-list" role="listbox" aria-label="Tunings"></div>
+  </dialog>
+
+  <dialog id="settings" class="sheet">
     <form method="dialog">
-      <h2>Settings</h2>
+      <div class="sheet-head">
+        <h2>Settings</h2>
+        <button class="icon-btn" value="close" aria-label="Close">✕</button>
+      </div>
       <label class="field">
         <span>Reference pitch (A4)</span>
         <span class="stepper">

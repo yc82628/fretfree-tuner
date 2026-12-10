@@ -4,12 +4,11 @@ A free, open-source guitar tuner. No ads, no accounts, no subscriptions.
 
 **[▶ Try it in your browser](https://yc82628.github.io/fretfree-tuner/)** · **[⬇ Download the Android app](https://github.com/yc82628/fretfree-tuner/releases/latest)**
 
-- **Live tuning** from your microphone, with a needle, cents readout, and plain-English hints ("Too low — tighten ↑")
+- **Tunes from your real guitar's sound**: a headstock view lights up the string you're playing, and a meter shows how sharp or flat it is, with plain-English hints ("Too low — tighten ↑")
 - **12 tunings**: Standard, Drop D, Half step down, D Standard, Drop C♯, Drop C, Drop B, Open G, Open D, Open E, DADGAD, and Chromatic
-- **Hear any string**: tap a string to hear what it *should* sound like (a synthesized plucked string, accurate to within 2 cents)
-- **Hear the whole tuning**: plays every string low to high, then strums them
-- Shows exactly what changed from standard (e.g. *Drop D: 6th string E2 → D2, a whole step down*)
-- Auto-detects which string you're playing, or lock it to one string
+- Shows exactly what changed from standard (e.g. *Drop D: 6th string E → D, a whole step down*)
+- Auto-detects which string you're playing, or tap a peg to lock onto one string
+- Holds the right octave on low strings, even through laptop and phone mics (tested on a real guitar)
 - Adjustable reference pitch (A4 = 420–460 Hz)
 - Works offline once loaded, and can be installed to the home screen
 
@@ -27,7 +26,7 @@ Needs [Node.js](https://nodejs.org) 24+.
 ```sh
 npm install
 npm start      # http://localhost:5173
-npm test       # pitch-detection and reference-tone accuracy tests
+npm test       # pitch-detection tests, including readings from a real guitar
 ```
 
 The microphone only works over `https://` or on `localhost` (a browser security rule).
@@ -51,8 +50,7 @@ build locally in Android Studio.
 
 | File | What it does |
 |---|---|
-| `www/js/pitch.js` | **YIN pitch detection.** Compares the signal with time-shifted copies of itself. The first shift where they match is the period. Avoids the octave errors that plain FFT peak-picking makes on low guitar strings. |
-| `www/js/synth.js` | **Karplus-Strong plucked-string synthesis** with an allpass filter for fractional-sample delay, so reference tones are in tune rather than rounded to the nearest sample. |
+| `www/js/pitch.js` | **YIN pitch detection.** Compares the signal with time-shifted copies of itself. The first shift where they match is the period. Then `PitchTracker` keeps the octave heard at the pluck, so a fading low string never jumps an octave. |
 | `www/js/tunings.js` | Tuning definitions, 6th string (thickest) to 1st (thinnest). Add your own here. |
 | `www/js/notes.js` | Note name ↔ MIDI number ↔ frequency math. |
 | `www/js/app.js` | UI, microphone, and the detection loop. |

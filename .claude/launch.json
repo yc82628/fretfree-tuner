@@ -6,6 +6,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["server.mjs"],
       "port": 5173
+    },
+    {
+      "name": "fretfree-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server.mjs", "5174"],
+      "port": 5174
     }
   ]
 }
