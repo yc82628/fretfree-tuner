@@ -2,6 +2,8 @@
 
 A free, open-source guitar tuner. No ads, no accounts, no subscriptions.
 
+**[▶ Try it in your browser](https://yc82628.github.io/fretfree-tuner/)** · **[⬇ Download the Android app](https://github.com/yc82628/fretfree-tuner/releases/latest)**
+
 - **Live tuning** from your microphone, with a needle, cents readout, and plain-English hints ("Too low — tighten ↑")
 - **12 tunings**: Standard, Drop D, Half step down, D Standard, Drop C♯, Drop C, Drop B, Open G, Open D, Open E, DADGAD, and Chromatic
 - **Hear any string**: tap a string to hear what it *should* sound like (a synthesized plucked string, accurate to within 2 cents)
@@ -13,7 +15,7 @@ A free, open-source guitar tuner. No ads, no accounts, no subscriptions.
 
 ## Download (Android)
 
-Grab the latest `FretFree-x.y.z.apk` from the **Releases** page, open it on your phone, and allow
+Grab the latest `FretFree-x.y.z.apk` from the [Releases page](https://github.com/yc82628/fretfree-tuner/releases/latest), open it on your phone, and allow
 "install from unknown sources" when Android asks. Needs Android 8.0 or newer. The app asks for
 microphone access the first time you tap **Start tuner**. Audio is analysed on the phone and is
 never recorded or sent anywhere.
@@ -60,7 +62,7 @@ For developers: open `http://localhost:5173/?debug` and run `tunerDebug.tone(82.
 ## Roadmap
 
 - [x] Android APK, built by GitHub Actions
-- [ ] Web version on GitHub Pages (try it without installing)
+- [x] Web version on GitHub Pages (try it without installing)
 - [ ] Bass, ukulele, and custom tunings
 
 ## License
