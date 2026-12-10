@@ -1,0 +1,20 @@
+{
+  "name": "fretfree-tuner",
+  "version": "0.1.0",
+  "description": "A free, open-source guitar tuner with alternate tunings and reference tones. No ads, no subscriptions.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}

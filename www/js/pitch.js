@@ -1,0 +1,80 @@
+// Pitch detection using the YIN algorithm
+// (de Cheveigné & Kawahara, "YIN, a fundamental frequency estimator for speech and music", 2002).
+//
+// YIN works in the time domain: it asks "how much does the signal differ from a copy of
+// itself shifted by `tau` samples?" The shift where the difference dips first is the period.
+// Guitars are rich in overtones, and YIN's "first dip" rule avoids the octave errors that
+// plain FFT-peak methods make on low strings.
+
+/**
+ * @param {Float32Array} buf        mono audio samples
+ * @param {number}       sampleRate e.g. 44100 or 48000
+ * @param {object}       [opts]
+ * @returns {{freq:number, clarity:number, rms:number} | null}  null when no clear pitch
+ */
+export function detectPitch(buf, sampleRate, opts = {}) {
+  const {
+    minFreq = 50,      // a bit below B1 (61.7 Hz) so drop-B tunings still work
+    maxFreq = 1400,
+    threshold = 0.15,  // lower = stricter about what counts as a pitch
+    rmsGate = 0.008,   // ignore near-silence
+    maxWindow = 2048,
+  } = opts;
+
+  // 1. Loudness gate
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  const rms = Math.sqrt(sum / buf.length);
+  if (rms < rmsGate) return null;
+
+  const tauMin = Math.max(2, Math.floor(sampleRate / maxFreq));
+  const tauMax = Math.min(Math.ceil(sampleRate / minFreq), Math.floor(buf.length / 2) - 1);
+  const W = Math.min(maxWindow, buf.length - tauMax - 2);
+  if (W <= tauMin) return null;
+
+  // 2. Difference function d(tau)
+  const d = new Float32Array(tauMax + 2);
+  for (let tau = 1; tau <= tauMax + 1; tau++) {
+    let s = 0;
+    for (let j = 0; j < W; j++) {
+      const diff = buf[j] - buf[j + tau];
+      s += diff * diff;
+    }
+    d[tau] = s;
+  }
+
+  // 3. Cumulative mean normalized difference d'(tau)
+  const dn = new Float32Array(tauMax + 2);
+  dn[0] = 1;
+  let running = 0;
+  for (let tau = 1; tau <= tauMax + 1; tau++) {
+    running += d[tau];
+    dn[tau] = running === 0 ? 1 : (d[tau] * tau) / running;
+  }
+
+  // 4. Absolute threshold: first dip below threshold, then walk down to its local minimum
+  let tau = -1;
+  for (let t = tauMin; t <= tauMax; t++) {
+    if (dn[t] < threshold) {
+      while (t + 1 <= tauMax && dn[t + 1] < dn[t]) t++;
+      tau = t;
+      break;
+    }
+  }
+  if (tau === -1) return null; // no periodic signal (noise, or chord too messy)
+
+  // 5. Parabolic interpolation for sub-sample accuracy (sub-cent precision)
+  const x0 = dn[tau - 1], x1 = dn[tau], x2 = dn[tau + 1];
+  const denom = x0 + x2 - 2 * x1;
+  const shift = denom !== 0 ? (0.5 * (x0 - x2)) / denom : 0;
+  const period = tau + Math.max(-1, Math.min(1, shift));
+
+  return { freq: sampleRate / period, clarity: 1 - x1, rms };
+}
+
+/** Median of a small array (used to steady the reading). */
+export function median(values) {
+  const s = [...values].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}

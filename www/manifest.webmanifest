@@ -1,0 +1,14 @@
+{
+  "name": "FretFree Tuner",
+  "short_name": "FretFree",
+  "description": "A free, open-source guitar tuner with alternate tunings and reference tones.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e1014",
+  "theme_color": "#0e1014",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,9 @@
+node_modules/
+android/app/build/
+android/.gradle/
+*.apk
+*.keystore
+*.jks
+*.p12
+keys/
+.DS_Store

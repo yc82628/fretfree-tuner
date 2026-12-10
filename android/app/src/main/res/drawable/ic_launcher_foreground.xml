@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FretFree tuner-needle logo (same artwork as www/icons/icon.svg), sized for the 108dp adaptive-icon canvas -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.15"
+        android:scaleY="0.15"
+        android:translateX="15.6"
+        android:translateY="13.85">
+        <path
+            android:pathData="M96,330 A170,170 0 0,1 416,330"
+            android:strokeColor="#3A4150"
+            android:strokeWidth="28"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M226,162 A170,170 0 0,1 286,162"
+            android:strokeColor="#3DDC84"
+            android:strokeWidth="28"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M256,380 L256,190"
+            android:strokeColor="#3DDC84"
+            android:strokeWidth="26"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M222,380 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0"
+            android:fillColor="#3DDC84" />
+    </group>
+</vector>

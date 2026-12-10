@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1014">
+  <meta name="description" content="A free, open-source guitar tuner with alternate tunings and reference tones. No ads, no subscriptions.">
+  <title>FretFree Tuner</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div class="brand">
+        <img src="icons/icon.svg" alt="" width="28" height="28">
+        <span>FretFree</span>
+      </div>
+      <button id="settingsBtn" class="icon-btn" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+    </header>
+
+    <section class="card tuning-picker">
+      <label for="tuningSelect">Tuning</label>
+      <select id="tuningSelect"></select>
+      <p id="tuningDesc" class="tuning-desc"></p>
+    </section>
+
+    <section id="meter" class="card meter idle" aria-live="polite">
+      <svg id="gauge" viewBox="0 0 300 172" aria-hidden="true">
+        <path id="zone" class="zone"/>
+        <g id="ticks"></g>
+        <text x="22" y="122" class="gauge-label">♭</text>
+        <text x="270" y="122" class="gauge-label">♯</text>
+        <g id="needle"><line x1="150" y1="160" x2="150" y2="44"/></g>
+        <circle class="hub" cx="150" cy="160" r="7"/>
+      </svg>
+      <div class="readout">
+        <div class="note"><span id="noteName">–</span><sub id="noteOctave"></sub></div>
+        <div id="status" class="status">Tap “Start tuner”, then play a string</div>
+        <div id="detail" class="detail">&nbsp;</div>
+      </div>
+    </section>
+
+    <section id="stringsCard" class="card strings">
+      <div class="strings-head">
+        <span>Strings <small>· tap to hear</small></span>
+        <label class="switch" title="Off: tap a string to lock the tuner to it">
+          <input type="checkbox" id="autoToggle" checked>
+          <span>Auto-detect</span>
+        </label>
+      </div>
+      <div id="stringRow" class="string-row"></div>
+    </section>
+
+    <section class="controls">
+      <button id="startBtn" class="primary">Start tuner</button>
+      <button id="playAllBtn" class="secondary">▶ Hear this tuning</button>
+    </section>
+
+    <footer>Free &amp; open source · No ads · No subscriptions</footer>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Settings</h2>
+      <label class="field">
+        <span>Reference pitch (A4)</span>
+        <span class="stepper">
+          <button type="button" data-step="-1" aria-label="Lower">−</button>
+          <input id="a4Input" type="number" min="420" max="460" step="1" inputmode="numeric">
+          <span class="unit">Hz</span>
+          <button type="button" data-step="1" aria-label="Higher">+</button>
+        </span>
+        <small>Leave at 440 Hz unless you’re playing along with a recording or band tuned differently.</small>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="resetA4" class="secondary">Reset to 440</button>
+        <button value="close" class="primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
