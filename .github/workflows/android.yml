@@ -87,8 +87,14 @@ jobs:
 
       - name: Verify APK signature
         run: |
+          set -o pipefail
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          for apk in dist/*.apk; do "$APKSIGNER" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"; done
+          for apk in dist/*.apk; do
+            echo "== $apk"
+            "$APKSIGNER" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/sig.txt"
+            # A release build must carry the FretFree key, not a throwaway debug key
+            if [[ "$HAS_SIGNING_KEY" == "true" ]]; then grep -q "CN=FretFree Tuner" "$RUNNER_TEMP/sig.txt"; fi
+          done
 
       - uses: actions/upload-artifact@v7
         with:
