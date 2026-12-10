@@ -20,7 +20,7 @@ never recorded or sent anywhere.
 
 ## Run it on your computer
 
-Needs [Node.js](https://nodejs.org) 18+.
+Needs [Node.js](https://nodejs.org) 24+.
 
 ```sh
 npm install
