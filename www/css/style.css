@@ -246,6 +246,26 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .ti-notes span.changed { background: var(--warn); color: #1a1200; }
 .ti-about { color: var(--muted); font-size: .82rem; line-height: 1.4; }
 
+.mic-help { padding: 22px 4px 4px; text-align: center; }
+.mic-icon {
+  width: 64px; height: 64px; margin: 0 auto 12px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok);
+}
+.mic-help h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.mic-help-text { margin: 0 0 12px; color: var(--muted); line-height: 1.45; }
+.mic-steps {
+  margin: 0 auto; padding: 12px 14px 12px 34px;
+  max-width: 360px; text-align: left;
+  background: var(--well); border: 1px solid var(--line); border-radius: 14px;
+  line-height: 1.5; font-size: .92rem;
+}
+.mic-steps:empty { display: none; }
+.mic-steps li + li { margin-top: 4px; }
+.mic-privacy { margin: 12px 0 0; color: var(--muted); font-size: .78rem; }
+.mic-help .dialog-actions { justify-content: center; }
+
 .field { display: grid; gap: 8px; }
 .field > span:first-child { font-size: .85rem; color: var(--muted); }
 .field small { color: var(--muted); line-height: 1.4; }

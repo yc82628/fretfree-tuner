@@ -273,7 +273,81 @@ function showError(msg) {
 
 // ---------- listening ----------
 
+// ---------- microphone permission ----------
+
+const isNative = () => !!window.Capacitor?.isNativePlatform?.();
+const nativeMic = (method) => window.Capacitor.nativePromise('MicPermission', method, {});
+let micHelpMode = null;
+
+/** On Android, ask for the mic up front. Returns 'granted', 'prompt' (said no once), 'denied' (blocked) or 'unknown'. */
+async function nativeMicPermission() {
+  try {
+    let { microphone } = await nativeMic('checkPermissions');
+    if (microphone !== 'granted' && microphone !== 'denied') ({ microphone } = await nativeMic('requestPermissions'));
+    return microphone === 'prompt-with-rationale' ? 'prompt' : microphone;
+  } catch {
+    return 'unknown'; // older app build without the plugin: let getUserMedia try
+  }
+}
+
+function showMicHelp(mode) {
+  micHelpMode = mode;
+  const help = {
+    'native-denied': {
+      title: 'Turn on the microphone',
+      text: 'Android has blocked FretFree from using the microphone, so it can’t hear your guitar. You can turn it back on in a few taps:',
+      steps: ['Tap <b>Open settings</b> below', 'Tap <b>Permissions</b>', 'Tap <b>Microphone</b> and choose <b>Allow only while using the app</b>', 'Come back here — the tuner starts by itself'],
+      action: 'Open settings',
+    },
+    'native-prompt': {
+      title: 'FretFree needs the microphone',
+      text: 'The tuner listens to your guitar to tell you if each string is in tune. Tap below, then choose <b>Allow</b>.',
+      steps: [],
+      action: 'Allow microphone',
+    },
+    'web-denied': {
+      title: 'Allow the microphone',
+      text: 'Your browser blocked the microphone for this page, so the tuner can’t hear your guitar.',
+      steps: [
+        'Click the <b>🔒 or site-settings icon</b> at the left of the address bar',
+        'Set <b>Microphone</b> to <b>Allow</b>',
+        'Click <b>Try again</b> below',
+      ],
+      action: 'Try again',
+    },
+  }[mode];
+  $('micHelpTitle').textContent = help.title;
+  $('micHelpText').innerHTML = help.text;
+  $('micHelpSteps').innerHTML = help.steps.map((s) => `<li>${s}</li>`).join('');
+  $('micHelpAction').textContent = help.action;
+  if (!$('micHelp').open) $('micHelp').showModal();
+  showError('Microphone is off — tap the mic button to fix it');
+
+  // Start by itself as soon as the browser permission flips to "allow"
+  if (mode === 'web-denied') {
+    navigator.permissions?.query({ name: 'microphone' }).then((p) => {
+      p.onchange = () => { if (p.state === 'granted' && micHelpMode) retryFromHelp(); };
+    }).catch(() => {});
+  }
+}
+
+function retryFromHelp() {
+  micHelpMode = null;
+  if ($('micHelp').open) $('micHelp').close();
+  start();
+}
+
+async function onMicHelpAction() {
+  if (micHelpMode === 'native-denied') await nativeMic('openSettings').catch(() => {});
+  else retryFromHelp();
+}
+
 async function start() {
+  if (isNative()) {
+    const perm = await nativeMicPermission();
+    if (perm === 'denied') { showMicHelp('native-denied'); return; }
+    if (perm === 'prompt') { showMicHelp('native-prompt'); return; }
+  }
   if (!navigator.mediaDevices?.getUserMedia) {
     showError('Microphone not available here. Open the app over HTTPS (or localhost).');
     return;
@@ -285,11 +359,19 @@ async function start() {
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
   } catch (err) {
-    showError(err.name === 'NotAllowedError'
-      ? 'Microphone permission was denied. Allow it in your browser settings to tune.'
-      : `Couldn’t open the microphone (${err.name}).`);
+    if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {
+      showMicHelp(isNative() ? 'native-denied' : 'web-denied');
+    } else if (err.name === 'NotFoundError') {
+      showError('No microphone found. Plug one in, or check your sound settings.');
+    } else if (err.name === 'NotReadableError') {
+      showError('The microphone is busy in another app (a call or recorder?). Close it and try again.');
+    } else {
+      showError(`Couldn’t open the microphone (${err.name}).`);
+    }
     return;
   }
+  if ($('micHelp').open) $('micHelp').close();
+  micHelpMode = null;
   attach(ac.createMediaStreamSource(micStream));
 }
 
@@ -454,8 +536,20 @@ function init() {
   document.querySelectorAll('[data-step]').forEach((b) =>
     b.addEventListener('click', () => setA4(state.a4 + Number(b.dataset.step))));
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.listening) requestWakeLock();
+  $('micHelpAction').addEventListener('click', onMicHelpAction);
+  // "Not now" / tapping outside: stop watching for the permission to change.
+  // (Opening Android settings keeps the sheet open, so the auto-start on return still works.)
+  // The close event arrives a moment later, possibly after the sheet reopened with a new message.
+  $('micHelp').addEventListener('close', () => { if (!$('micHelp').open) micHelpMode = null; });
+
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    if (state.listening) requestWakeLock();
+    // Back from Android settings: if the mic is now allowed, start tuning straight away
+    if (micHelpMode === 'native-denied') {
+      const { microphone } = await nativeMic('checkPermissions').catch(() => ({}));
+      if (microphone === 'granted') retryFromHelp();
+    }
   });
 
   // Offline cache for the web version (the Android app already has its files on the phone)

@@ -74,6 +74,22 @@
     <div id="tuningList" class="tuning-list" role="listbox" aria-label="Tunings"></div>
   </dialog>
 
+  <dialog id="micHelp" class="sheet">
+    <div class="mic-help">
+      <div class="mic-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z"/></svg>
+      </div>
+      <h2 id="micHelpTitle">Allow the microphone</h2>
+      <p id="micHelpText" class="mic-help-text"></p>
+      <ol id="micHelpSteps" class="mic-steps"></ol>
+      <p class="mic-privacy">FretFree only listens while the tuner is on. Nothing is recorded or sent anywhere.</p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-close>Not now</button>
+        <button type="button" id="micHelpAction" class="primary">Try again</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="settings" class="sheet">
     <form method="dialog">
       <div class="sheet-head">
