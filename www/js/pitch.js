@@ -103,8 +103,8 @@ export function downsample(input, factor, out = new Float32Array(Math.floor(inpu
  * octave heard at the pluck and folds later octave jumps back, until it hears a new pluck.
  */
 export class PitchTracker {
-  constructor({ historySize = 7, octaveTolerance = 80, onsetRatio = 1.6, envHalfLifeMs = 250, minOnsetRms = 0.01, anchorClarity = 0.95 } = {}) {
-    Object.assign(this, { historySize, octaveTolerance, onsetRatio, envHalfLifeMs, minOnsetRms, anchorClarity });
+  constructor({ historySize = 7, octaveTolerance = 80, onsetRatio = 1.6, envHalfLifeMs = 250, minOnsetRms = 0.01, anchorClarity = 0.95, lowerFrames = 3 } = {}) {
+    Object.assign(this, { historySize, octaveTolerance, onsetRatio, envHalfLifeMs, minOnsetRms, anchorClarity, lowerFrames });
     this.env = 0;
     this.lastT = 0;
     this.reset();
@@ -113,6 +113,8 @@ export class PitchTracker {
   reset() {
     this.history = [];
     this.anchor = null;
+    this.anchorClarityHeard = 0; // best clarity among the readings that set the anchor
+    this.lowerRun = 0;           // consecutive clean readings an octave below the anchor
   }
 
   /**
@@ -135,17 +137,32 @@ export class PitchTracker {
     // Pick noise right at the attack gives a few low-clarity, wrong-octave readings.
     // Only a clean reading may set the octave; until then, show nothing.
     const confident = clarity >= this.anchorClarity;
+    let folded = false;
     if (this.anchor) {
       const c = 1200 * Math.log2(freq / this.anchor);
-      if (Math.abs(c - 1200) < this.octaveTolerance) freq /= 2;       // jumped an octave up
-      else if (Math.abs(c + 1200) < this.octaveTolerance) freq *= 2;  // jumped an octave down
+      const below = Math.abs(c + 1200) < this.octaveTolerance;
+      // A hard pluck can make the 2nd harmonic dominate the attack, so the anchor lands an
+      // octave too high (seen on a real A string: 220 Hz for 0.3 s, then a very clean 110 Hz).
+      // YIN errs upward, not downward, so readings an octave below that are cleaner than
+      // whatever set the anchor are the true pitch: move the anchor down to them.
+      this.lowerRun = below && clarity > this.anchorClarityHeard && clarity >= 0.97 ? this.lowerRun + 1 : 0;
+      if (this.lowerRun >= this.lowerFrames) {
+        this.anchor /= 2;
+        this.history = this.history.map((h) => h / 2);
+        this.anchorClarityHeard = clarity;
+        this.lowerRun = 0;
+      } else if (Math.abs(c - 1200) < this.octaveTolerance) { freq /= 2; folded = true; } // jumped an octave up
+      else if (below) { freq *= 2; folded = true; }                                       // jumped an octave down
     } else if (!confident) {
       return null;
     }
     this.history.push(freq);
     if (this.history.length > this.historySize) this.history.shift();
     const m = median(this.history);
-    if (confident && this.history.length >= 3) this.anchor = m;
+    if (confident && this.history.length >= 3) {
+      this.anchor = m;
+      if (!folded) this.anchorClarityHeard = Math.max(this.anchorClarityHeard, clarity);
+    }
     return m;
   }
 }

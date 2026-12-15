@@ -62,3 +62,21 @@ test('real guitar recording: no wrong-octave readings on held single notes', () 
     assert.equal(wrong, 0, `${p.note}: ${wrong} of ${shown} shown readings were off by more than 3 semitones`);
   }
 });
+
+test('real guitar, hard plucks: once the true low note is heard, the display drops to it', () => {
+  const { hardPluck } = JSON.parse(readFileSync(new URL('./fixtures/real-guitar-frames.json', import.meta.url)));
+  for (const frames of hardPluck.passages) {
+    const tr = new PitchTracker();
+    // From the 4th clean reading of the real pitch onwards, nothing may show an octave high
+    let cleanSeen = 0, checked = 0;
+    for (const [t, rms, raw, clarity] of frames) {
+      const f = tr.update(raw, rms, t, clarity ?? 0);
+      if (raw && clarity >= 0.99 && Math.abs(centsOff(raw, hardPluck.hz)) < 100) cleanSeen++;
+      if (cleanSeen >= 4 && f !== null) {
+        checked++;
+        assert.ok(Math.abs(centsOff(f, hardPluck.hz)) < 300, `showed ${f.toFixed(1)} Hz at ${t} ms, want about ${hardPluck.hz}`);
+      }
+    }
+    assert.ok(checked > 10, `only ${checked} frames checked`);
+  }
+});
