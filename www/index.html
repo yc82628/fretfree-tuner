@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e1014">
-  <meta name="description" content="A free, open-source guitar tuner. No ads, no subscriptions.">
+  <meta name="description" content="A free, open-source tuner for guitar, bass and ukulele. No ads, no subscriptions.">
   <title>FretFree Tuner</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -25,7 +25,7 @@
 
     <div class="tuning-bar">
       <button id="tuningBtn" class="tuning-pill" aria-haspopup="dialog">
-        <span class="pill-kicker">Guitar</span>
+        <span id="tuningKicker" class="pill-kicker">Guitar</span>
         <span id="tuningName" class="pill-name">Standard</span>
         <span id="tuningNotes" class="pill-notes">E A D G B E</span>
         <svg class="chev" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -68,9 +68,10 @@
 
   <dialog id="tuningSheet" class="sheet">
     <div class="sheet-head">
-      <h2>Guitar tunings</h2>
+      <h2>Tunings</h2>
       <button class="icon-btn" data-close aria-label="Close">✕</button>
     </div>
+    <div id="instrumentTabs" class="inst-tabs" role="tablist" aria-label="Instrument"></div>
     <div id="tuningList" class="tuning-list" role="listbox" aria-label="Tunings"></div>
   </dialog>
 

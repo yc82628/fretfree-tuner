@@ -1,5 +1,5 @@
 import { detectPitch, downsample, PitchTracker } from './pitch.js';
-import { TUNINGS, STANDARD } from './tunings.js';
+import { INSTRUMENTS, findInstrument, findTuning } from './tunings.js';
 import { noteToMidi, midiToFreq, freqToMidi, midiToName, centsOff, splitNote, pretty } from './notes.js';
 
 const IN_TUNE_CENTS = 5;        // within ±5 cents counts as in tune
@@ -19,8 +19,13 @@ const store = {
   set(key, value) { try { localStorage.setItem('fretfree.' + key, JSON.stringify(value)); } catch { /* private mode */ } },
 };
 
+// Guitar keeps the original 'tuning' key so saved choices from earlier versions survive
+const tuningKey = (instId) => (instId === 'guitar' ? 'tuning' : `tuning.${instId}`);
+const savedInstrument = findInstrument(store.get('instrument', 'guitar')).id;
+
 const state = {
-  tuningId: store.get('tuning', 'standard'),
+  instrumentId: savedInstrument,
+  tuningId: store.get(tuningKey(savedInstrument), 'standard'),
   a4: store.get('a4', 440),
   auto: true,             // auto-detect the string; tapping a peg locks onto one
   locked: null,           // string index the tuner is locked to (when auto is off)
@@ -36,25 +41,37 @@ const rmsOf = (b) => { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] *
 
 // ---------- helpers ----------
 
-const tuning = () => TUNINGS.find((t) => t.id === state.tuningId) || STANDARD;
+const instrument = () => findInstrument(state.instrumentId);
+const tuning = () => findTuning(instrument(), state.tuningId);
+const standardOf = (inst) => inst.tunings[0];
+/** Detector search range: the instrument's own, or everything for chromatic mode. */
+const detectRange = () => (tuning().chromatic ? { minFreq: 28, maxFreq: 1400 } : { minFreq: instrument().minFreq, maxFreq: instrument().maxFreq });
+/** Semitones each string differs from the instrument's standard, or null if the string counts differ. */
+function deltasFromStandard(t, inst = instrument()) {
+  const std = standardOf(inst);
+  if (t.chromatic || t.notes.length !== std.notes.length) return null;
+  return t.notes.map((n, i) => noteToMidi(n) - noteToMidi(std.notes[i]));
+}
 const stringFreqs = () => tuning().notes.map((n) => midiToFreq(noteToMidi(n), state.a4));
 const usesFlats = () => tuning().notes.some((n) => n.includes('b'));
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
-const stringNumber = (i) => tuning().notes.length - i; // index 0 = 6th string
+const stringNumber = (i) => tuning().notes.length - i; // index 0 = the highest-numbered string (guitar 6th, bass 4th)
 const shortName = (t) => t.name.replace(/\s*\(.*\)$/, '');
 const letters = (t) => t.notes.map((n) => pretty(splitNote(n).letter)).join(' ');
 
 function stepWords(delta) {
   const a = Math.abs(delta);
-  const size = a === 1 ? 'a half step' : a === 2 ? 'a whole step' : `${a} semitones`;
+  const size = a === 1 ? 'a half step' : a === 2 ? 'a whole step' : a === 12 ? 'an octave' : `${a} semitones`;
   return `${size} ${delta < 0 ? 'down' : 'up'}`;
 }
 
 /** Plain-English list of what differs from standard tuning. */
-function changesText(t) {
-  if (t.chromatic) return '';
+function changesText(t, inst = instrument()) {
+  const deltas = deltasFromStandard(t, inst);
+  if (!deltas) return '';
+  const std = standardOf(inst);
   const changes = t.notes
-    .map((n, i) => ({ n, i, delta: noteToMidi(n) - noteToMidi(STANDARD.notes[i]) }))
+    .map((n, i) => ({ n, i, delta: deltas[i] }))
     .filter((c) => c.delta !== 0);
   if (!changes.length) return '';
   if (changes.length === t.notes.length && changes.every((c) => c.delta === changes[0].delta)) {
@@ -62,7 +79,7 @@ function changesText(t) {
   }
   if (changes.length > 2) return `${changes.length} strings retuned from standard`;
   return changes.map((c) =>
-    `${ordinal(t.notes.length - c.i)} string ${pretty(splitNote(STANDARD.notes[c.i]).letter)} → ${pretty(splitNote(c.n).letter)} (${stepWords(c.delta)})`,
+    `${ordinal(t.notes.length - c.i)} string ${pretty(splitNote(std.notes[c.i]).letter)} → ${pretty(splitNote(c.n).letter)} (${stepWords(c.delta)})`,
   ).join(' · ');
 }
 
@@ -73,32 +90,53 @@ function audio() {
 }
 
 // ---------- headstock ----------
-// A 3+3 headstock seen from the front: 6th string goes to the bottom-left post, 1st to the bottom-right.
+// Seen from the front, the lower half of the strings go to posts on the left (lowest string at
+// the bottom), the rest to posts on the right (outermost string at the bottom), like a 3+3 guitar.
+// The layout follows the string count: 3+3 guitar, 2+2 bass or ukulele, 3+2 five-string bass.
 
-const HS = { w: 360, h: 350, nutY: 298, rows: [90, 165, 240], postX: [128, 232], pegX: [50, 310] };
-const THICKNESS = [3.2, 2.6, 2.1, 1.6, 1.25, 1.0];
+const HS = { w: 360, h: 350, nutY: 298, top: 90, bottom: 240, postX: [128, 232], pegX: [50, 310] };
+const STRING_LOOK = {
+  // Thickness from the lowest string up, and which strings are wound (metal-wrapped, bronze colour)
+  steel: { thick: [3.2, 2.6, 2.1, 1.6, 1.25, 1.0], wound: (i) => i < 3, spacing: 11 },
+  bass:  { thick: [4.4, 3.8, 3.2, 2.7, 2.2], wound: () => true, spacing: 13 },
+  nylon: { thick: [2.4, 2.4, 2.2, 2.0], wound: () => false, spacing: 14 },
+};
 
-function stringGeometry(i) {
-  const left = i < 3;
-  const row = left ? 2 - i : i - 3;               // 6th, 5th, 4th: bottom→top on the left; 3rd, 2nd, 1st: top→bottom on the right
+function headstockLayout(n = tuning().notes.length) {
+  const left = Math.ceil(n / 2), right = n - left, rows = Math.max(left, 1);
+  const ys = rows === 1 ? [(HS.top + HS.bottom) / 2]
+    : rows === 2 ? [115, 215]
+    : Array.from({ length: rows }, (_, r) => HS.top + (r * (HS.bottom - HS.top)) / (rows - 1));
+  return { n, left, right, rows, ys };
+}
+
+function stringGeometry(i, layout = headstockLayout()) {
+  const { n, left, right, rows, ys } = layout;
+  const look = STRING_LOOK[instrument().strings];
+  const isLeft = i < left;
+  // Left: lowest string at the bottom. Right: outermost string at the bottom, so nothing crosses.
+  const row = isLeft ? (rows - 1) - i : (rows - right) + (i - left);
   return {
-    nutX: 152.5 + i * 11,
-    postX: HS.postX[left ? 0 : 1],
-    pegX: HS.pegX[left ? 0 : 1],
-    y: HS.rows[left ? row : row],
-    wound: i < 3,
+    nutX: 180 + (i - (n - 1) / 2) * look.spacing,
+    postX: HS.postX[isLeft ? 0 : 1],
+    pegX: HS.pegX[isLeft ? 0 : 1],
+    y: ys[row],
+    wound: look.wound(i),
+    thick: look.thick[Math.min(i, look.thick.length - 1)],
   };
 }
 
 function buildHeadstock() {
-  const strings = [0, 1, 2, 3, 4, 5].map(stringGeometry);
+  const layout = headstockLayout();
+  const strings = tuning().notes.map((_, i) => stringGeometry(i, layout));
+  const nylon = instrument().strings === 'nylon';
   const shafts = strings.map((s) =>
     `<rect x="${Math.min(s.pegX, s.postX)}" y="${s.y - 3}" width="${Math.abs(s.postX - s.pegX)}" height="6" rx="3" fill="url(#shaft)"/>`).join('');
   const posts = strings.map((s) =>
     `<circle cx="${s.postX}" cy="${s.y}" r="9" fill="url(#metal)" stroke="#2b2f36"/><circle cx="${s.postX}" cy="${s.y}" r="3.2" fill="#2a2d33"/>`).join('');
   const lines = strings.map((s, i) => {
-    const color = s.wound ? '#c9a56b' : '#d9dee5';
-    const attrs = `class="hs-string" data-i="${i}" stroke="${color}" stroke-width="${THICKNESS[i]}"`;
+    const color = s.wound ? '#c9a56b' : nylon ? '#ece6d6' : '#d9dee5';
+    const attrs = `class="hs-string" data-i="${i}" stroke="${color}" stroke-width="${s.thick}"`;
     return `<line ${attrs} x1="${s.nutX}" y1="${HS.nutY}" x2="${s.postX}" y2="${s.y}"/>` +
            `<line ${attrs} x1="${s.nutX}" y1="${HS.nutY}" x2="${s.nutX}" y2="${HS.h}"/>`;
   }).join('');
@@ -140,10 +178,14 @@ function renderPegs() {
   $('chromaticHint').hidden = !t.chromatic;
   const wrap = $('pegButtons');
   wrap.innerHTML = '';
+  if (t.chromatic) return;
+  buildHeadstock();
+  const layout = headstockLayout();
+  const deltas = deltasFromStandard(t) || [];
   t.notes.forEach((n, i) => {
-    const g = stringGeometry(i);
+    const g = stringGeometry(i, layout);
     const { letter, octave } = splitNote(n);
-    const delta = noteToMidi(n) - noteToMidi(STANDARD.notes[i]);
+    const delta = deltas[i] || 0;
     const b = document.createElement('button');
     b.className = 'peg';
     b.dataset.index = i;
@@ -189,28 +231,47 @@ function onPegTap(i) {
 
 function renderTuningBar() {
   const t = tuning();
+  $('tuningKicker').textContent = instrument().name;
   $('tuningName').textContent = shortName(t);
   $('tuningNotes').textContent = t.chromatic ? 'Any note' : letters(t);
   $('tuningChanges').textContent = changesText(t);
 }
 
+// The sheet shows one instrument's tunings at a time; the tabs switch which one.
+let sheetInstrumentId = null;
+
 function renderTuningList() {
-  $('tuningList').innerHTML = TUNINGS.map((t) => {
+  const inst = findInstrument(sheetInstrumentId || state.instrumentId);
+  $('instrumentTabs').innerHTML = INSTRUMENTS.map((i) =>
+    `<button type="button" role="tab" class="inst-tab" data-inst="${i.id}" aria-selected="${i.id === inst.id}">${i.name}</button>`).join('');
+  $('tuningList').innerHTML = inst.tunings.map((t) => {
+    const deltas = deltasFromStandard(t, inst) || [];
     const notes = t.chromatic ? '' : t.notes.map((n, i) =>
-      `<span class="${noteToMidi(n) !== noteToMidi(STANDARD.notes[i]) ? 'changed' : ''}">${pretty(splitNote(n).letter)}</span>`).join('');
-    return `<button class="tuning-item" role="option" data-id="${t.id}" aria-selected="${t.id === state.tuningId}">
+      `<span class="${deltas[i] ? 'changed' : ''}">${pretty(splitNote(n).letter)}</span>`).join('');
+    const current = inst.id === state.instrumentId && t.id === state.tuningId;
+    const changes = changesText(t, inst);
+    return `<button class="tuning-item" role="option" data-id="${t.id}" aria-selected="${current}">
       <span class="ti-head"><span class="ti-name">${shortName(t)}</span><span class="ti-notes">${notes}</span></span>
-      <span class="ti-about">${t.about}${changesText(t) ? ' ' + changesText(t) + '.' : ''}</span>
+      <span class="ti-about">${t.about}${changes ? ' ' + changes + '.' : ''}</span>
     </button>`;
   }).join('');
 }
 
-function selectTuning(id) {
+function openTuningSheet() {
+  sheetInstrumentId = state.instrumentId;
+  renderTuningList();
+  $('tuningSheet').showModal();
+}
+
+function selectTuning(instId, id) {
+  state.instrumentId = instId;
   state.tuningId = id;
-  store.set('tuning', id);
+  store.set('instrument', instId);
+  store.set(tuningKey(instId), id);
   state.tuned.clear();
   state.locked = null;
   state.auto = true;
+  lastTarget = -1;
   $('autoBtn').setAttribute('aria-pressed', 'true');
   tracker.reset();
   renderTuningBar();
@@ -295,19 +356,19 @@ function showMicHelp(mode) {
   const help = {
     'native-denied': {
       title: 'Turn on the microphone',
-      text: 'Android has blocked FretFree from using the microphone, so it can’t hear your guitar. You can turn it back on in a few taps:',
+      text: 'Android has blocked FretFree from using the microphone, so it can’t hear your instrument. You can turn it back on in a few taps:',
       steps: ['Tap <b>Open settings</b> below', 'Tap <b>Permissions</b>', 'Tap <b>Microphone</b> and choose <b>Allow only while using the app</b>', 'Come back here — the tuner starts by itself'],
       action: 'Open settings',
     },
     'native-prompt': {
       title: 'FretFree needs the microphone',
-      text: 'The tuner listens to your guitar to tell you if each string is in tune. Tap below, then choose <b>Allow</b>.',
+      text: 'The tuner listens to your instrument to tell you if each string is in tune. Tap below, then choose <b>Allow</b>.',
       steps: [],
       action: 'Allow microphone',
     },
     'web-denied': {
       title: 'Allow the microphone',
-      text: 'Your browser blocked the microphone for this page, so the tuner can’t hear your guitar.',
+      text: 'Your browser blocked the microphone for this page, so the tuner can’t hear your instrument.',
       steps: [
         'Click the <b>🔒 or site-settings icon</b> at the left of the address bar',
         'Set <b>Microphone</b> to <b>Allow</b>',
@@ -424,7 +485,7 @@ function tick(now = performance.now()) {
 
   analyser.getFloatTimeDomainData(buf);
   downsample(buf, decimation, work);
-  const r = detectPitch(work, ctx.sampleRate / decimation);
+  const r = detectPitch(work, ctx.sampleRate / decimation, detectRange());
   const rms = r ? r.rms : rmsOf(work);
   const f = tracker.update(r ? r.freq : null, rms, now, r ? r.clarity : 0);
   const rec = debugLog && { t: Math.round(now), rms: +rms.toFixed(4) };
@@ -509,17 +570,22 @@ function setA4(v) {
 
 function init() {
   buildTicks();
-  buildHeadstock();
   renderTuningBar();
   renderPegs();
   setA4(state.a4);
   goIdle();
 
-  $('tuningBtn').addEventListener('click', () => { renderTuningList(); $('tuningSheet').showModal(); });
+  $('tuningBtn').addEventListener('click', openTuningSheet);
+  $('instrumentTabs').addEventListener('click', (e) => {
+    const tab = e.target.closest('.inst-tab');
+    if (!tab) return;
+    sheetInstrumentId = tab.dataset.inst;
+    renderTuningList();
+  });
   $('tuningList').addEventListener('click', (e) => {
     const item = e.target.closest('.tuning-item');
     if (!item) return;
-    selectTuning(item.dataset.id);
+    selectTuning(sheetInstrumentId, item.dataset.id);
     $('tuningSheet').close();
   });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));

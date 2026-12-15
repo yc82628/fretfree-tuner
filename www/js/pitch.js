@@ -32,31 +32,31 @@ export function detectPitch(buf, sampleRate, opts = {}) {
   const W = Math.min(maxWindow, buf.length - tauMax - 2);
   if (W <= tauMin) return null;
 
-  // 2. Difference function d(tau)
-  const d = new Float32Array(tauMax + 2);
-  for (let tau = 1; tau <= tauMax + 1; tau++) {
-    let s = 0;
-    for (let j = 0; j < W; j++) {
-      const diff = buf[j] - buf[j + tau];
-      s += diff * diff;
-    }
-    d[tau] = s;
-  }
-
-  // 3. Cumulative mean normalized difference d'(tau)
+  // 2-3. Difference function d(tau) and its cumulative mean normalized form d'(tau).
+  // Filled in only as far as step 4 needs: once the dip is found, longer shifts can't change
+  // the answer. High notes stop early, which keeps the wide bass range affordable on phones.
   const dn = new Float32Array(tauMax + 2);
   dn[0] = 1;
-  let running = 0;
-  for (let tau = 1; tau <= tauMax + 1; tau++) {
-    running += d[tau];
-    dn[tau] = running === 0 ? 1 : (d[tau] * tau) / running;
-  }
+  let running = 0, filled = 0;
+  const fill = (upTo) => {
+    while (filled < upTo) {
+      const t = ++filled;
+      let s = 0;
+      for (let j = 0; j < W; j++) {
+        const diff = buf[j] - buf[j + t];
+        s += diff * diff;
+      }
+      running += s;
+      dn[t] = running === 0 ? 1 : (s * t) / running;
+    }
+  };
 
   // 4. Absolute threshold: first dip below threshold, then walk down to its local minimum
   let tau = -1;
   for (let t = tauMin; t <= tauMax; t++) {
+    fill(t + 1);
     if (dn[t] < threshold) {
-      while (t + 1 <= tauMax && dn[t + 1] < dn[t]) t++;
+      while (t + 1 <= tauMax && dn[t + 1] < dn[t]) { t++; fill(t + 1); }
       tau = t;
       break;
     }

@@ -1,11 +1,14 @@
 # FretFree Tuner
 
-A free, open-source guitar tuner. No ads, no accounts, no subscriptions.
+A free, open-source tuner for guitar, bass and ukulele. No ads, no accounts, no subscriptions.
 
 **[▶ Try it in your browser](https://yc82628.github.io/fretfree-tuner/)** · **[⬇ Download the Android app](https://github.com/yc82628/fretfree-tuner/releases/latest)**
 
-- **Tunes from your real guitar's sound**: a headstock view lights up the string you're playing, and a meter shows how sharp or flat it is, with plain-English hints ("Too low — tighten ↑")
-- **12 tunings**: Standard, Drop D, Half step down, D Standard, Drop C♯, Drop C, Drop B, Open G, Open D, Open E, DADGAD, and Chromatic
+- **Tunes from your instrument's real sound**: a headstock view lights up the string you're playing, and a meter shows how sharp or flat it is, with plain-English hints ("Too low — tighten ↑")
+- **Guitar**: Standard, Drop D, Half step down, D Standard, Drop C♯, Drop C, Drop B, Open G, Open D, Open E, DADGAD
+- **Bass**: Standard (E A D G), Drop D, Half step down, D Standard, BEAD, and 5-string (low B)
+- **Ukulele**: Standard re-entrant G C E A, Low G, D tuning, and Baritone (D G B E)
+- **Chromatic** mode for any other instrument
 - Shows exactly what changed from standard (e.g. *Drop D: 6th string E → D, a whole step down*)
 - Auto-detects which string you're playing, or tap a peg to lock onto one string
 - Holds the right octave on low strings, even through laptop and phone mics (tested on a real guitar)
@@ -51,7 +54,7 @@ build locally in Android Studio.
 | File | What it does |
 |---|---|
 | `www/js/pitch.js` | **YIN pitch detection.** Compares the signal with time-shifted copies of itself. The first shift where they match is the period. Then `PitchTracker` keeps the octave heard at the pluck, so a fading low string never jumps an octave. |
-| `www/js/tunings.js` | Tuning definitions, 6th string (thickest) to 1st (thinnest). Add your own here. |
+| `www/js/tunings.js` | Instruments and their tunings, in string order, plus each instrument's pitch range. Add your own here. |
 | `www/js/notes.js` | Note name ↔ MIDI number ↔ frequency math. |
 | `www/js/app.js` | UI, microphone, and the detection loop. |
 
@@ -61,7 +64,8 @@ For developers: open `http://localhost:5173/?debug` and run `tunerDebug.tone(82.
 
 - [x] Android APK, built by GitHub Actions
 - [x] Web version on GitHub Pages (try it without installing)
-- [ ] Bass, ukulele, and custom tunings
+- [x] Bass and ukulele
+- [ ] Custom tunings
 
 ## License
 

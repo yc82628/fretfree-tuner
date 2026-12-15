@@ -1,7 +1,7 @@
 {
   "name": "FretFree Tuner",
   "short_name": "FretFree",
-  "description": "A free, open-source guitar tuner with alternate tunings and reference tones.",
+  "description": "A free, open-source tuner for guitar, bass and ukulele, with alternate tunings.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
