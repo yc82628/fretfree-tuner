@@ -610,7 +610,7 @@ function record(entry) {
   if (debugLog.length > 30000) debugLog.shift();
 }
 
-// On the local dev server, also save the raw microphone sound so the detector can be
+// With ?debug&record on the local dev server, also save the raw microphone sound so the detector can be
 // re-run offline on exactly what it heard (server.mjs writes debug-audio.raw).
 let capture = null, captureLoaded = false, audioStartT = null;
 const CAPTURE_WORKLET = `registerProcessor('fretfree-capture', class extends AudioWorkletProcessor {
@@ -749,11 +749,13 @@ function init() {
   // Developer hook: open with ?debug, then in the console:
   //   tunerDebug.tone(82.41)  feed a test tone instead of the microphone
   //   tunerDebug.log          every frame the detector saw (time, loudness, pitch, target, cents)
-  if (new URLSearchParams(location.search).has('debug')) {
+  // Add &record to also save the raw microphone sound (local dev server only).
+  const params = new URLSearchParams(location.search);
+  if (params.has('debug')) {
     debugLog = [];
     // On the local dev server, save the readings every 2 s so they can be analysed afterwards
     if (['localhost', '127.0.0.1'].includes(location.hostname)) {
-      debugAudio = true;
+      debugAudio = params.has('record');
       let sent = 0;
       setInterval(() => {
         if (debugLog.length === sent) return;
