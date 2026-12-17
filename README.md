@@ -4,7 +4,8 @@ A free, open-source tuner for guitar, bass and ukulele. No ads, no accounts, no 
 
 **[▶ Try it in your browser](https://yc82628.github.io/fretfree-tuner/)** · **[⬇ Download the Android app](https://github.com/yc82628/fretfree-tuner/releases/latest)**
 
-- **Tunes from your instrument's real sound**: a headstock view lights up the string you're playing, and a meter shows how sharp or flat it is, with plain-English hints ("Too low — tighten ↑")
+- **Tunes from your instrument's real sound**: a headstock view lights up the string you're playing, and the circle around the note turns red, amber or green with plain-English hints ("Too low — tighten ↑")
+- **Satisfying finish**: hold a string in tune and a green outline draws around the circle, a soft chime plays, and that string gets a green outline on the headstock (the chime can be turned off in Settings)
 - **Guitar**: Standard, Drop D, Half step down, D Standard, Drop C♯, Drop C, Drop B, Open G, Open D, Open E, DADGAD
 - **Bass**: Standard (E A D G), Drop D, Half step down, D Standard, BEAD, and 5-string (low B)
 - **Ukulele**: Standard re-entrant G C E A, Low G, D tuning, and Baritone (D G B E)
