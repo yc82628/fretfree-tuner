@@ -3,9 +3,10 @@ import { INSTRUMENTS, findInstrument, findTuning } from './tunings.js';
 import { noteToMidi, midiToFreq, freqToMidi, midiToName, centsOff, splitNote, pretty } from './notes.js';
 
 const IN_TUNE_CENTS = 5;        // within ±5 cents counts as in tune
-const IN_TUNE_HOLD_MS = 700;    // hold it there this long to earn the ✓
+const IN_TUNE_HOLD_MS = 900;    // hold it there this long and the circle closes (string done)
+const HOLD_CENTS = 8;           // once the circle has started, wobbles this small don't reset it
 const SILENCE_FRAMES = 45;      // ~0.75 s without a pitch -> go idle
-const METER_SPAN = 50;          // the meter shows ±50 cents
+const CHIME_MUTE_MS = 700;      // the tuner stops listening while its own chime plays
 const WINDOW = 4096;            // analysis window in samples at the ~48 kHz working rate
 const DETECT_INTERVAL_MS = 15;  // cap at ~60 readings a second
 
@@ -31,12 +32,14 @@ const state = {
   locked: null,           // string index the tuner is locked to (when auto is off)
   listening: false,
   tuned: new Set(),       // string indexes that reached "in tune"
+  chime: store.get('chime', true),
 };
 
 let ctx = null, analyser = null, buf = null, work = null, source = null, micStream = null, rafId = 0, wakeLock = null;
 let decimation = 1, lastDetect = 0;
 const tracker = new PitchTracker();
 let silent = 0, inTuneSince = 0, lastTarget = -1;
+let holdKey = null, holdDone = false, muteUntil = 0;
 const rmsOf = (b) => { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i]; return Math.sqrt(s / b.length); };
 
 // ---------- helpers ----------
@@ -285,11 +288,19 @@ function setMeterState(cls) {
   document.querySelector('.app').className = 'app' + (cls ? ' ' + cls : '');
 }
 
-function setNeedle(cents) {
-  const c = Math.max(-METER_SPAN, Math.min(METER_SPAN, cents));
-  $('indicator').style.left = `${50 + (c / METER_SPAN) * 50}%`;
+/** Cents shown inside the circle, or nothing (null). */
+function setCents(cents) {
+  if (cents === null) { $('centsLabel').textContent = ''; return; }
   const rc = Math.round(cents);
-  $('centsLabel').textContent = rc > 0 ? `+${rc}` : rc < 0 ? `−${-rc}` : '0';
+  $('centsLabel').textContent = rc > 0 ? `+${rc}¢` : rc < 0 ? `−${-rc}¢` : '0¢';
+}
+
+/** How much of the green outline is drawn (0..1); `done` when the note was held long enough. */
+function setRing(progress, done) {
+  const ring = $('dialProgress');
+  ring.style.strokeDashoffset = String(100 * (1 - progress));
+  ring.style.opacity = progress > 0 ? '1' : '0';
+  $('dial').classList.toggle('done', done);
 }
 
 function setNote(name) {
@@ -299,20 +310,12 @@ function setNote(name) {
   $('noteOctave').textContent = octave;
 }
 
-function buildTicks() {
-  const ticks = $('ticks');
-  for (let c = -METER_SPAN; c <= METER_SPAN; c += 5) {
-    const el = document.createElement('div');
-    el.className = 'tick' + (c % 25 === 0 ? ' major' : c % 10 === 0 ? ' mid' : '');
-    el.style.left = `${50 + (c / METER_SPAN) * 50}%`;
-    ticks.append(el);
-  }
-}
-
 function goIdle() {
   setMeterState('idle');
-  setNeedle(0);
+  setCents(null);
+  setRing(0, false);
   inTuneSince = 0;
+  holdDone = false;
   const t = tuning();
   if (!state.auto && state.locked !== null && !t.chromatic) {
     setNote(t.notes[state.locked]);
@@ -484,6 +487,7 @@ function tick(now = performance.now()) {
   // High-refresh screens call this up to 165x a second; ~60 readings a second is plenty
   if (now - lastDetect < DETECT_INTERVAL_MS) return;
   lastDetect = now;
+  if (now < muteUntil) return; // our own chime is playing
 
   analyser.getFloatTimeDomainData(buf);
   downsample(buf, decimation, work);
@@ -501,6 +505,47 @@ function tick(now = performance.now()) {
   if (f === null) { if (rec) record({ ...rec, raw: +r.freq.toFixed(2), clarity: +r.clarity.toFixed(3) }); return; }
   const shown = show(f);
   if (rec) record({ ...rec, raw: +r.freq.toFixed(2), clarity: +r.clarity.toFixed(3), ...shown });
+}
+
+/** The circle just closed: mark the string done, outline its circle, and chime. */
+function onNoteDone(idx) {
+  if (idx >= 0) {
+    state.tuned.add(idx);
+    const peg = document.querySelector(`.peg[data-index="${idx}"]`);
+    if (peg) {
+      peg.classList.remove('just-tuned');
+      void peg.offsetWidth; // restart the outline animation
+      peg.classList.add('just-tuned');
+      setTimeout(() => peg.classList.remove('just-tuned'), 700);
+    }
+  }
+  playChime();
+}
+
+/**
+ * A soft two-note "blip" made on the spot (no sound file). The tuner's own microphone would
+ * hear it, so detection pauses until it has died away.
+ */
+function playChime() {
+  if (!state.chime || !ctx) return;
+  muteUntil = performance.now() + CHIME_MUTE_MS;
+  const t0 = ctx.currentTime + 0.01;
+  const out = ctx.createGain();
+  out.gain.value = 0.16;
+  out.connect(ctx.destination);
+  [[1046.5, 0], [1568, 0.085]].forEach(([freq, delay]) => {   // C6, then G6
+    const t = t0 + delay;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(1, t + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    osc.connect(env).connect(out);
+    osc.start(t);
+    osc.stop(t + 0.45);
+  });
 }
 
 function show(freq) {
@@ -528,11 +573,23 @@ function show(freq) {
   const a = Math.abs(c);
   const heard = midiToName(freqToMidi(freq, state.a4), usesFlats());
   setNote(label);
-  setNeedle(c);
+  setCents(c);
 
-  if (a <= IN_TUNE_CENTS) {
+  // The circle: being in tune starts drawing the green outline; holding it there closes it.
+  // Once started, small wobbles (up to HOLD_CENTS) don't reset it, so a steady note isn't
+  // punished for the last cent or two of detector jitter.
+  const now = performance.now();
+  const key = idx >= 0 ? idx : label;
+  if (inTuneSince && key === holdKey && a <= HOLD_CENTS) { /* still holding */ }
+  else if (a <= IN_TUNE_CENTS) { inTuneSince = now; holdKey = key; holdDone = false; }
+  else { inTuneSince = 0; holdDone = false; }
+  const progress = inTuneSince ? Math.min(1, (now - inTuneSince) / IN_TUNE_HOLD_MS) : 0;
+  if (progress >= 1 && !holdDone) { holdDone = true; onNoteDone(idx); }
+  setRing(progress, holdDone);
+
+  if (inTuneSince) {
     setMeterState('ok');
-    $('status').textContent = 'In tune ✓';
+    $('status').textContent = holdDone && idx >= 0 ? `${ordinal(stringNumber(idx))} string in tune ✓` : 'In tune ✓';
   } else {
     setMeterState(a > 25 ? 'bad' : 'warn');
     const far = a > 100 ? (c < 0 ? 'Way too low' : 'Way too high') : (c < 0 ? 'Too low' : 'Too high');
@@ -540,13 +597,6 @@ function show(freq) {
   }
   $('detail').textContent = `${freq.toFixed(1)} Hz · hearing ${pretty(heard.letter)}${heard.octave}`;
 
-  // Earn a ✓ on the string after holding it in tune
-  if (idx >= 0 && a <= IN_TUNE_CENTS) {
-    if (lastTarget !== idx || !inTuneSince) inTuneSince = performance.now();
-    else if (performance.now() - inTuneSince > IN_TUNE_HOLD_MS) state.tuned.add(idx);
-  } else {
-    inTuneSince = 0;
-  }
   lastTarget = idx;
   refreshStrings(idx);
   return { shown: +freq.toFixed(2), target: label, cents: +c.toFixed(1) };
@@ -641,7 +691,6 @@ function setA4(v) {
 // ---------- wire up ----------
 
 function init() {
-  buildTicks();
   renderTuningBar();
   renderPegs();
   setA4(state.a4);
@@ -671,6 +720,8 @@ function init() {
   $('settingsBtn').addEventListener('click', () => $('settings').showModal());
   $('a4Input').addEventListener('change', (e) => setA4(e.target.value));
   $('resetA4').addEventListener('click', () => setA4(440));
+  $('chimeInput').checked = state.chime;
+  $('chimeInput').addEventListener('change', (e) => { state.chime = e.target.checked; store.set('chime', state.chime); });
   document.querySelectorAll('[data-step]').forEach((b) =>
     b.addEventListener('click', () => setA4(state.a4 + Number(b.dataset.step))));
 

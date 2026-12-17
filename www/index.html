@@ -37,12 +37,14 @@
     <p id="tuningChanges" class="tuning-changes"></p>
 
     <section id="meter" class="meter idle" aria-live="polite">
-      <div class="note"><span id="noteName">–</span><sub id="noteOctave"></sub></div>
-      <div class="scale" aria-hidden="true">
-        <div class="zone"></div>
-        <div id="ticks" class="ticks"></div>
-        <span class="flat">♭</span><span class="sharp">♯</span>
-        <div id="indicator" class="indicator"><span id="centsLabel">0</span></div>
+      <!-- Hold a note in tune and a green outline draws itself around the circle -->
+      <div id="dial" class="dial">
+        <svg class="dial-ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="dial-track" cx="60" cy="60" r="54"/>
+          <circle id="dialProgress" class="dial-progress" cx="60" cy="60" r="54" pathLength="100"/>
+        </svg>
+        <div class="note"><span id="noteName">–</span><sub id="noteOctave"></sub></div>
+        <div id="centsLabel" class="dial-cents"></div>
       </div>
       <div id="status" class="status">Tap the mic, then pluck a string</div>
       <div id="detail" class="detail">&nbsp;</div>
@@ -106,6 +108,13 @@
           <button type="button" data-step="1" aria-label="Higher">+</button>
         </span>
         <small>Leave at 440 Hz unless you’re playing along with a recording or band tuned differently.</small>
+      </label>
+      <label class="toggle">
+        <span>
+          <span class="toggle-title">Chime when a string is in tune</span>
+          <small>A soft “blip” once the circle closes. The tuner ignores it.</small>
+        </span>
+        <input id="chimeInput" type="checkbox" role="switch">
       </label>
       <div class="dialog-actions">
         <button type="button" id="resetA4" class="secondary">Reset to 440</button>
