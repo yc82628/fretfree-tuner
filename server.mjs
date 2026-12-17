@@ -1,17 +1,19 @@
 // Tiny zero-dependency static server for local development: `npm start`
 import { createServer } from 'node:http';
-import { readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const ROOT = resolve('www');
 const PORT = Number(process.argv[2] || process.env.PORT) || 5173;
+let audioSession = null, audioBytes = 0;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
 };
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (process.env.LOG_REQUESTS) console.log(new Date().toLocaleTimeString(), req.method, path, req.headers['user-agent']?.match(/Edg|Chrome|Firefox/)?.[0] ?? '');
 
   // Debug mode (?debug) posts the detector's readings here so they can be analysed after a test
   if (req.method === 'POST' && path === '/debug-log') {
@@ -19,6 +21,31 @@ createServer(async (req, res) => {
     let size = 0;
     for await (const c of req) { size += c.length; if (size > 20e6) { res.writeHead(413).end(); return; } chunks.push(c); }
     await writeFile(resolve('debug-log.json'), Buffer.concat(chunks));
+    res.writeHead(204).end();
+    return;
+  }
+
+  // ...and the raw microphone sound (16-bit PCM, appended in order), so the detector can be
+  // re-run on exactly what it heard. A new session id starts the file over.
+  if (req.method === 'POST' && path === '/debug-audio') {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const session = q.get('session') || '';
+    const chunks = [];
+    let size = 0;
+    for await (const c of req) { size += c.length; if (size > 20e6) { res.writeHead(413).end(); return; } chunks.push(c); }
+    const body = Buffer.concat(chunks);
+    if (session !== audioSession) {
+      audioSession = session;
+      audioBytes = 0;
+      // keep the previous recording (a page reload starts a new session) instead of overwriting it
+      await rename(resolve('debug-audio.raw'), resolve(`debug-audio-before-${session}.raw`)).catch(() => {});
+      await rename(resolve('debug-audio.json'), resolve(`debug-audio-before-${session}.json`)).catch(() => {});
+      await writeFile(resolve('debug-audio.json'), JSON.stringify({ session, sampleRate: Number(q.get('rate')), format: 's16le mono' }));
+      await writeFile(resolve('debug-audio.raw'), body);
+    } else if (audioBytes < 400e6) {
+      await appendFile(resolve('debug-audio.raw'), body);
+    }
+    audioBytes += body.length;
     res.writeHead(204).end();
     return;
   }
@@ -32,4 +59,7 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`FretFree running at http://localhost:${PORT}`));
+});
+// localhost can mean 127.0.0.1 or ::1 depending on the browser; answer on both, never on the network
+server.listen(PORT, '127.0.0.1', () => console.log(`FretFree running at http://localhost:${PORT}`));
+createServer((req, res) => server.emit('request', req, res)).listen(PORT, '::1').on('error', () => {});

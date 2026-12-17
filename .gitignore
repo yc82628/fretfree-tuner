@@ -8,3 +8,5 @@ android/.gradle/
 keys/
 .DS_Store
 debug-log.json
+debug-audio*.raw
+debug-audio*.json

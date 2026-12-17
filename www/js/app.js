@@ -454,11 +454,13 @@ function attach(node) {
   $('startBtn').setAttribute('aria-label', 'Stop tuner');
   goIdle();
   requestWakeLock();
+  if (debugAudio) startCapture(node).catch((e) => recBadge(`sound NOT recorded: ${e.message || e}`));
   tick();
 }
 
 function stop() {
   cancelAnimationFrame(rafId);
+  stopCapture();
   micStream?.getTracks().forEach((t) => t.stop());
   micStream = null;
   try { source?.stop?.(); } catch { /* not an oscillator */ }
@@ -552,10 +554,80 @@ function show(freq) {
 
 // ---------- debug recorder (only with ?debug) ----------
 
-let debugLog = null;
+let debugLog = null, debugAudio = false;
 function record(entry) {
   debugLog.push(entry);
   if (debugLog.length > 30000) debugLog.shift();
+}
+
+// On the local dev server, also save the raw microphone sound so the detector can be
+// re-run offline on exactly what it heard (server.mjs writes debug-audio.raw).
+let capture = null, captureLoaded = false, audioStartT = null;
+const CAPTURE_WORKLET = `registerProcessor('fretfree-capture', class extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Float32Array(4096); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) for (let i = 0; i < ch.length; i++) {
+      this.buf[this.n++] = ch[i];
+      if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice()); this.n = 0; }
+    }
+    return true;
+  }
+});`;
+
+async function startCapture(node) {
+  const ac = node.context;
+  if (!captureLoaded) {
+    await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: 'text/javascript' })));
+    captureLoaded = true;
+  }
+  if (source !== node) return; // stopped while loading
+  const session = Date.now().toString(36);
+  const worklet = new AudioWorkletNode(ac, 'fretfree-capture', { numberOfInputs: 1, numberOfOutputs: 0 });
+  const pending = [];
+  let posting = Promise.resolve(), saved = 0;
+  recBadge('● recording sound…');
+  worklet.port.onmessage = ({ data }) => {
+    const pcm = new Int16Array(data.length);
+    for (let i = 0; i < data.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(data[i] * 32767)));
+    pending.push(pcm);
+  };
+  const flush = () => {
+    if (!pending.length) return;
+    const body = new Blob(pending.splice(0));
+    posting = posting
+      .then(() => fetch(`/debug-audio?session=${session}&rate=${ac.sampleRate}`, { method: 'POST', body }))
+      .then((res) => {
+        if (!res.ok) throw new Error(`server said ${res.status}`);
+        saved += body.size / 2 / ac.sampleRate;
+        recBadge(`● recording sound · ${Math.round(saved)} s saved`);
+      })
+      .catch((e) => recBadge(`sound NOT saved: ${e.message}`));
+  };
+  node.connect(worklet);
+  audioStartT = performance.now();
+  capture = { worklet, flush, timer: setInterval(flush, 2000) };
+}
+
+/** Small on-page note in debug mode, so a tester can see the sound is really being saved. */
+function recBadge(text) {
+  let el = document.getElementById('debugRec');
+  if (!el) {
+    el = Object.assign(document.createElement('div'), { id: 'debugRec' });
+    el.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:999;padding:6px 14px;border-radius:14px;font:600 14px system-ui;background:#c62828;color:#fff;box-shadow:0 2px 8px #0006;pointer-events:none';
+    document.body.append(el);
+  }
+  el.textContent = text;
+}
+
+function stopCapture() {
+  if (!capture) return;
+  clearInterval(capture.timer);
+  capture.flush();
+  capture.worklet.port.onmessage = null;
+  capture.worklet.disconnect();
+  capture = null;
+  document.getElementById('debugRec')?.remove();
 }
 
 // ---------- settings ----------
@@ -630,11 +702,12 @@ function init() {
     debugLog = [];
     // On the local dev server, save the readings every 2 s so they can be analysed afterwards
     if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+      debugAudio = true;
       let sent = 0;
       setInterval(() => {
         if (debugLog.length === sent) return;
         sent = debugLog.length;
-        const body = JSON.stringify({ sampleRate: ctx?.sampleRate, userAgent: navigator.userAgent, log: debugLog });
+        const body = JSON.stringify({ sampleRate: ctx?.sampleRate, audioStartT, userAgent: navigator.userAgent, log: debugLog });
         fetch('/debug-log', { method: 'POST', body }).catch(() => {});
       }, 2000);
     }
