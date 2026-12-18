@@ -1,4 +1,4 @@
-import { detectPitch, downsample, PitchTracker } from './pitch.js';
+import { detectPitch, downsample, NoiseGate, PitchTracker } from './pitch.js';
 import { INSTRUMENTS, findInstrument, findTuning } from './tunings.js';
 import { noteToMidi, midiToFreq, freqToMidi, midiToName, centsOff, splitNote, pretty } from './notes.js';
 
@@ -38,6 +38,7 @@ const state = {
 let ctx = null, analyser = null, buf = null, work = null, source = null, micStream = null, rafId = 0, wakeLock = null;
 let decimation = 1, lastDetect = 0;
 const tracker = new PitchTracker();
+let noiseGate = new NoiseGate();   // loudness gate that follows the room's background noise
 let silent = 0, inTuneSince = 0, lastTarget = -1;
 let holdKey = null, holdDone = false, muteUntil = 0;
 const rmsOf = (b) => { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i]; return Math.sqrt(s / b.length); };
@@ -478,6 +479,7 @@ function attach(node) {
   source = node;
   state.listening = true;
   tracker.reset();
+  noiseGate = new NoiseGate();
   silent = SILENCE_FRAMES;
   $('startLabel').textContent = 'Listening… tap to stop';
   $('startBtn').classList.add('listening');
@@ -518,10 +520,11 @@ function tick(now = performance.now()) {
 
   analyser.getFloatTimeDomainData(buf);
   downsample(buf, decimation, work);
-  const r = detectPitch(work, ctx.sampleRate / decimation, detectRange());
-  const rms = r ? r.rms : rmsOf(work);
+  const rms = rmsOf(work);
+  const gate = noiseGate.update(rms, now);
+  const r = detectPitch(work, ctx.sampleRate / decimation, { ...detectRange(), rmsGate: gate });
   const f = tracker.update(r ? r.freq : null, rms, now, r ? r.clarity : 0);
-  const rec = debugLog && { t: Math.round(now), rms: +rms.toFixed(4) };
+  const rec = debugLog && { t: Math.round(now), rms: +rms.toFixed(4), gate: +gate.toFixed(4) };
 
   if (!r) {
     if (++silent === SILENCE_FRAMES) { tracker.reset(); goIdle(); }

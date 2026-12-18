@@ -72,6 +72,35 @@ export function detectPitch(buf, sampleRate, opts = {}) {
   return { freq: sampleRate / period, clarity: 1 - x1, rms };
 }
 
+/**
+ * Loudness gate that follows the room's background noise. A fixed gate cut quiet notes off early
+ * (a gently plucked high E on a laptop mic is well under 0.008 RMS within a second), so the gate
+ * sits a few times above the quietest recent level instead: low in a quiet room, never stricter
+ * than `max` (the old fixed gate) in a noisy one.
+ */
+export class NoiseGate {
+  constructor({ min = 0.002, max = 0.008, factor = 3, risePerSec = 0.15 } = {}) {
+    Object.assign(this, { min, max, factor, risePerSec });
+    this.floor = null;
+    this.lastT = 0;
+  }
+
+  /** Feed one frame's loudness (ms timestamps); returns the gate to use for it. */
+  update(rms, t) {
+    const dt = this.lastT ? Math.max(0, t - this.lastT) : 0;
+    this.lastT = t;
+    if (rms >= 1e-4) {                         // skip digital silence while the mic starts up
+      if (this.floor === null || rms < this.floor) this.floor = rms;   // follows quiet moments at once
+      else this.floor *= Math.pow(1 + this.risePerSec, dt / 1000);      // creeps up if it gets louder
+    }
+    return this.level;
+  }
+
+  get level() {
+    return this.floor === null ? this.max : Math.min(this.max, Math.max(this.min, this.factor * this.floor));
+  }
+}
+
 /** Median of a small array (used to steady the reading). */
 export function median(values) {
   const s = [...values].sort((a, b) => a - b);

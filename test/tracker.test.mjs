@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { detectPitch, downsample, PitchTracker } from '../www/js/pitch.js';
+import { detectPitch, downsample, NoiseGate, PitchTracker } from '../www/js/pitch.js';
 import { centsOff } from '../www/js/notes.js';
 
 // Overtone-heavy, weak fundamental: like a low string through a laptop mic
@@ -79,4 +79,27 @@ test('real guitar, hard plucks: once the true low note is heard, the display dro
     }
     assert.ok(checked > 10, `only ${checked} frames checked`);
   }
+});
+
+test('noise gate: low in a quiet room, so a quiet ring-out still reads', () => {
+  const gate = new NoiseGate();
+  let t = 0;
+  for (let i = 0; i < 60; i++) gate.update(0.001, (t += 15));     // quiet room
+  assert.ok(gate.level > 0.0029 && gate.level < 0.0032, `gate ${gate.level}`);
+  const sr = 48000, quiet = guitarish(329.63, sr, 4096).map((v) => v * 0.02); // a faint high E
+  const r = detectPitch(quiet, sr, { rmsGate: gate.level });
+  assert.ok(r && Math.abs(centsOff(r.freq, 329.63)) < 5, 'faint note detected');
+  assert.equal(detectPitch(quiet, sr), null, 'the old fixed gate missed it');
+});
+
+test('noise gate: never stricter than the old fixed gate, and ignores start-up silence', () => {
+  const gate = new NoiseGate();
+  assert.equal(gate.level, 0.008);                                   // nothing heard yet
+  gate.update(0, 15);                                                // digital silence at mic start
+  assert.equal(gate.level, 0.008);
+  let t = 15;
+  for (let i = 0; i < 600; i++) gate.update(0.02, (t += 15));       // loud room for 9 s
+  assert.equal(gate.level, 0.008);
+  gate.update(0.0001, (t += 15));                                    // a very quiet moment
+  assert.equal(gate.level, 0.002);                                   // floor of the gate
 });
