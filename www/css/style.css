@@ -103,6 +103,32 @@ button { font: inherit; color: inherit; cursor: pointer; }
   color: var(--hl); min-height: 1.2em; transition: color .15s;
 }
 
+/* Needle meter under the circle: −50¢ (flat, left) to +50¢ (sharp, right), green zone ±5¢ */
+.needle-meter { display: flex; align-items: center; gap: 8px; width: min(100%, 320px); margin: 10px auto 0; }
+.nm-end { width: 14px; color: var(--muted); font-size: 1.05rem; line-height: 1; padding-bottom: 12px; }
+.nm-scale { position: relative; flex: 1; height: 40px; transition: opacity .3s; }
+.nm-zone {
+  position: absolute; left: 45%; width: 10%; top: 2px; height: 24px;
+  border-radius: 6px; background: var(--ok); opacity: .16; transition: opacity .15s;
+}
+.nm-ticks { position: absolute; inset: 0; }
+.nm-tick { position: absolute; top: 9px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: #3a4150; }
+.nm-tick.mid { top: 7px; height: 14px; background: #4b5363; }
+.nm-tick.major { top: 4px; height: 20px; background: #6b7486; }
+.nm-label {
+  position: absolute; bottom: 0; transform: translateX(-50%);
+  font-size: .62rem; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.nm-needle {
+  position: absolute; top: -3px; left: 50%; width: 4px; height: 31px; margin-left: -2px;
+  border-radius: 2px; background: var(--hl);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--hl) 55%, transparent);
+  transition: left .1s ease-out, background .15s, opacity .3s;
+}
+.app.ok .nm-zone { opacity: .38; }
+.app.idle .nm-scale { opacity: .45; }
+.app.idle .nm-needle { opacity: .5; }
+
 .status { margin-top: 6px; font-size: 1.05rem; font-weight: 700; min-height: 1.4em; }
 .detail { color: var(--muted); font-size: .8rem; margin-top: 2px; font-variant-numeric: tabular-nums; min-height: 1.2em; }
 
@@ -120,7 +146,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* ---------- headstock ---------- */
 .headstock {
   position: relative;
-  width: min(100%, calc(44dvh * 360 / 350));
+  /* As wide as fits in the height left over by everything else (~545px), so nothing scrolls */
+  width: min(100%, max(180px, calc((100dvh - 545px) * 360 / 350)));
   aspect-ratio: 360 / 350;
   margin: 0 auto;
 }
@@ -186,12 +213,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
   margin-top: auto; display: flex; justify-content: center;
 }
 
-/* Short phones: shrink the headstock and drop the footer so the mic button stays on screen */
-@media (max-height: 700px) {
-  .headstock { width: min(100%, calc(36dvh * 360 / 350)); }
-  .note { font-size: 3rem; }
-  .dial { width: 128px; height: 128px; }
-  .dial-cents { bottom: 22px; }
+/* Most phones: a smaller circle and no footer, so the headstock can stay big and nothing scrolls */
+@media (max-height: 860px) {
+  .headstock { width: min(100%, max(150px, calc((100dvh - 460px) * 360 / 350))); }
+  .note { font-size: 2.8rem; }
+  .dial { width: 118px; height: 118px; }
+  .dial-cents { bottom: 19px; }
+  .needle-meter { margin-top: 4px; }
+  .nm-scale { height: 34px; }
   .app { gap: 8px; }
   footer { display: none; }
 }

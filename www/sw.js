@@ -1,5 +1,5 @@
 // Offline support: network first (so updates show up right away), cache as fallback.
-const CACHE = 'fretfree-v4';
+const CACHE = 'fretfree-v5';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/app.js', 'js/pitch.js', 'js/notes.js', 'js/tunings.js',

@@ -303,6 +303,32 @@ function setRing(progress, done) {
   $('dial').classList.toggle('done', done);
 }
 
+const NEEDLE_SPAN = 50;          // the needle meter covers ±50 cents
+
+/** Needle position for the cents off (pinned at the ends beyond ±50); null puts it back in the middle. */
+function setNeedle(cents) {
+  const c = cents === null ? 0 : Math.max(-NEEDLE_SPAN, Math.min(NEEDLE_SPAN, cents));
+  $('nmNeedle').style.left = `${50 + (c / NEEDLE_SPAN) * 50}%`;
+}
+
+function buildNeedleScale() {
+  const box = $('nmTicks');
+  for (let c = -NEEDLE_SPAN; c <= NEEDLE_SPAN; c += 5) {
+    const pos = `${50 + (c / NEEDLE_SPAN) * 50}%`;
+    const tick = document.createElement('div');
+    tick.className = 'nm-tick' + (c % 25 === 0 ? ' major' : c % 10 === 0 ? ' mid' : '');
+    tick.style.left = pos;
+    box.append(tick);
+    if (c % 25 === 0) {
+      const label = document.createElement('span');
+      label.className = 'nm-label';
+      label.style.left = pos;
+      label.textContent = c > 0 ? `+${c}` : c < 0 ? `−${-c}` : '0';
+      box.append(label);
+    }
+  }
+}
+
 function setNote(name) {
   if (!name) { $('noteName').textContent = '–'; $('noteOctave').textContent = ''; return; }
   const { letter, octave } = splitNote(name);
@@ -313,6 +339,7 @@ function setNote(name) {
 function goIdle() {
   setMeterState('idle');
   setCents(null);
+  setNeedle(null);
   setRing(0, false);
   inTuneSince = 0;
   holdDone = false;
@@ -574,6 +601,7 @@ function show(freq) {
   const heard = midiToName(freqToMidi(freq, state.a4), usesFlats());
   setNote(label);
   setCents(c);
+  setNeedle(c);
 
   // The circle: being in tune starts drawing the green outline; holding it there closes it.
   // Once started, small wobbles (up to HOLD_CENTS) don't reset it, so a steady note isn't
@@ -691,6 +719,7 @@ function setA4(v) {
 // ---------- wire up ----------
 
 function init() {
+  buildNeedleScale();
   renderTuningBar();
   renderPegs();
   setA4(state.a4);

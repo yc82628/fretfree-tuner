@@ -46,6 +46,16 @@
         <div class="note"><span id="noteName">–</span><sub id="noteOctave"></sub></div>
         <div id="centsLabel" class="dial-cents"></div>
       </div>
+      <!-- Needle meter: how far flat (left) or sharp (right) the string is, ±50 cents -->
+      <div class="needle-meter" aria-hidden="true">
+        <span class="nm-end">♭</span>
+        <div class="nm-scale">
+          <div class="nm-zone"></div>
+          <div id="nmTicks" class="nm-ticks"></div>
+          <div id="nmNeedle" class="nm-needle"></div>
+        </div>
+        <span class="nm-end">♯</span>
+      </div>
       <div id="status" class="status">Tap the mic, then pluck a string</div>
       <div id="detail" class="detail">&nbsp;</div>
     </section>
