@@ -98,13 +98,67 @@ function audio() {
 // the bottom), the rest to posts on the right (outermost string at the bottom), like a 3+3 guitar.
 // The layout follows the string count: 3+3 guitar, 2+2 bass or ukulele, 3+2 five-string bass.
 
-const HS = { w: 360, h: 350, nutY: 298, top: 90, bottom: 240, postX: [128, 232], pegX: [50, 310] };
+const HS = { w: 360, h: 350, nutY: 298, top: 90, bottom: 240, pegX: [50, 310] };
 const STRING_LOOK = {
   // Thickness from the lowest string up, and which strings are wound (metal-wrapped, bronze colour)
   steel: { thick: [3.2, 2.6, 2.1, 1.6, 1.25, 1.0], wound: (i) => i < 3, spacing: 11 },
   bass:  { thick: [4.4, 3.8, 3.2, 2.7, 2.2], wound: () => true, spacing: 13 },
   nylon: { thick: [2.4, 2.4, 2.2, 2.0], wound: () => false, spacing: 14 },
 };
+
+// Each instrument has its own headstock, so it's obvious at a glance what you're tuning.
+// All FretFree's own drawings: no maker's logos or trademark inlays.
+const GOLD = '<stop offset="0" stop-color="#fff3c4"/><stop offset=".55" stop-color="#d4a843"/><stop offset="1" stop-color="#7a5716"/>';
+const CHROME = '<stop offset="0" stop-color="#f4f6f9"/><stop offset=".7" stop-color="#9aa1ab"/><stop offset="1" stop-color="#5f656e"/>';
+const HEADSTOCKS = {
+  // Acoustic guitar: ebony face with cream binding, a pointed crown, gold tuners and a pearl inlay
+  guitar: {
+    postX: [128, 232], board: [146, 214], nut: '#ece3cc', metal: GOLD, shaftTop: '#f6e3a1', shaftBottom: '#8a6a22',
+    outline: 'M98,50 Q98,36 112,36 Q150,38 170,22 L180,14 L190,22 Q210,38 248,36 Q262,36 262,50 L252,262 Q246,286 216,298 L144,298 Q114,286 108,262 Z',
+    face: `<linearGradient id="face" x1="0" x2="1"><stop offset="0" stop-color="#0d0c0b"/><stop offset=".5" stop-color="#26221e"/><stop offset="1" stop-color="#0d0c0b"/></linearGradient>
+      <linearGradient id="pearl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4fbff"/><stop offset=".35" stop-color="#c9e6e1"/><stop offset=".65" stop-color="#efd9f2"/><stop offset="1" stop-color="#d7e3ff"/></linearGradient>`,
+    body(o) {
+      return `<path d="${o}" fill="#000" stroke="#000" stroke-width="8" stroke-linejoin="round"/>
+        <path d="${o}" fill="url(#face)" stroke="#efe5cb" stroke-width="3" stroke-linejoin="round"/>
+        <text x="180" y="66" text-anchor="middle" fill="#efe5cb" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="700" font-size="22">FretFree</text>
+        <path d="M180,142 L192,165 L180,188 L168,165 Z" fill="url(#pearl)" opacity=".9"/>
+        <path d="M180,150 L186,165 L180,180 L174,165 Z" fill="#26221e"/>
+        <path d="M163,292 Q163,248 180,236 Q197,248 197,292 Z" fill="#0b0a09" stroke="#3b352e"/>
+        <circle cx="180" cy="248" r="2.2" fill="url(#metal)"/><circle cx="180" cy="284" r="2.2" fill="url(#metal)"/>`;
+    },
+  },
+  // Bass: an arrow-shaped headstock in red-orange cocobolo, gold tuners, teal silk at the string ends
+  bass: {
+    postX: [150, 210], board: [142, 218], nut: '#c9a55a', metal: GOLD, shaftTop: '#f6e3a1', shaftBottom: '#8a6a22', silk: '#2fb7ad',
+    outline: 'M180,12 C195,12 204,22 210,34 L262,196 Q268,214 252,232 L224,286 Q218,298 206,298 L154,298 Q142,298 136,286 L108,232 Q92,214 98,196 L150,34 C156,22 165,12 180,12 Z',
+    face: `<linearGradient id="face" x1="0" x2="1"><stop offset="0" stop-color="#6e2410"/><stop offset=".3" stop-color="#b54a1c"/><stop offset=".55" stop-color="#cf6a2a"/><stop offset=".8" stop-color="#a8411a"/><stop offset="1" stop-color="#5e1e0c"/></linearGradient>`,
+    body(o) {
+      return `<path d="${o}" fill="url(#face)" stroke="#3a1206" stroke-width="2"/>
+        <g fill="none" stroke="#3d1104" stroke-opacity=".32" stroke-width="1.4">
+          <path d="M150,50 Q170,120 140,200 T150,290"/><path d="M165,30 Q180,110 160,190 T172,296"/>
+          <path d="M190,28 Q205,120 182,200 T196,296"/><path d="M210,50 Q225,130 214,210 T214,290"/>
+          <path d="M232,110 Q238,170 236,240"/><path d="M128,120 Q120,180 126,240"/>
+        </g>
+        <circle cx="180" cy="58" r="15" fill="none" stroke="#e0b74f" stroke-width="2"/>
+        <text x="180" y="64" text-anchor="middle" fill="#e0b74f" font-size="14" font-weight="800" letter-spacing="1">FF</text>`;
+    },
+  },
+  // Ukulele: warm mahogany with a scalloped crown, chrome tuners and a rosewood fretboard
+  ukulele: {
+    postX: [138, 222], board: [148, 212], nut: '#ebe6da', metal: CHROME, shaftTop: '#e3e7ec', shaftBottom: '#737a84', frets: true,
+    outline: 'M96,42 Q140,48 166,30 Q180,18 194,30 Q220,48 264,42 L256,250 Q252,282 222,298 L138,298 Q108,282 104,250 Z',
+    face: `<linearGradient id="face" x1="0" x2="1"><stop offset="0" stop-color="#6b3119"/><stop offset=".4" stop-color="#a5552f"/><stop offset=".7" stop-color="#95492a"/><stop offset="1" stop-color="#5e2a15"/></linearGradient>`,
+    body(o) {
+      return `<path d="${o}" fill="url(#face)" stroke="#3a1a0c" stroke-width="2"/>
+        <g fill="none" stroke="#3a1a0c" stroke-opacity=".16" stroke-width="1">
+          <path d="M118,52 Q124,170 116,284"/><path d="M140,44 Q146,160 140,296"/><path d="M160,36 Q156,170 162,296"/>
+          <path d="M200,36 Q206,170 198,296"/><path d="M220,44 Q214,160 220,296"/><path d="M242,52 Q236,170 244,284"/>
+        </g>
+        <text x="180" y="66" text-anchor="middle" fill="#f3d9b5" fill-opacity=".6" font-size="11" font-weight="800" letter-spacing="3">FRETFREE</text>`;
+    },
+  },
+};
+const headstockArt = () => HEADSTOCKS[instrument().id] || HEADSTOCKS.guitar;
 
 function headstockLayout(n = tuning().notes.length) {
   const left = Math.ceil(n / 2), right = n - left, rows = Math.max(left, 1);
@@ -122,7 +176,7 @@ function stringGeometry(i, layout = headstockLayout()) {
   const row = isLeft ? (rows - 1) - i : (rows - right) + (i - left);
   return {
     nutX: 180 + (i - (n - 1) / 2) * look.spacing,
-    postX: HS.postX[isLeft ? 0 : 1],
+    postX: headstockArt().postX[isLeft ? 0 : 1],
     pegX: HS.pegX[isLeft ? 0 : 1],
     y: ys[row],
     wound: look.wound(i),
@@ -131,47 +185,46 @@ function stringGeometry(i, layout = headstockLayout()) {
 }
 
 function buildHeadstock() {
+  const art = headstockArt();
   const layout = headstockLayout();
   const strings = tuning().notes.map((_, i) => stringGeometry(i, layout));
   const nylon = instrument().strings === 'nylon';
+  const [bx0, bx1] = art.board;
   const shafts = strings.map((s) =>
     `<rect x="${Math.min(s.pegX, s.postX)}" y="${s.y - 3}" width="${Math.abs(s.postX - s.pegX)}" height="6" rx="3" fill="url(#shaft)"/>`).join('');
   const posts = strings.map((s) =>
+    `<circle cx="${s.postX}" cy="${s.y}" r="10" fill="#000" fill-opacity=".35"/>` +
     `<circle cx="${s.postX}" cy="${s.y}" r="9" fill="url(#metal)" stroke="#2b2f36"/><circle cx="${s.postX}" cy="${s.y}" r="3.2" fill="#2a2d33"/>`).join('');
   const lines = strings.map((s, i) => {
     const color = s.wound ? '#c9a56b' : nylon ? '#ece6d6' : '#d9dee5';
     const attrs = `class="hs-string" data-i="${i}" stroke="${color}" stroke-width="${s.thick}"`;
-    return `<line ${attrs} x1="${s.nutX}" y1="${HS.nutY}" x2="${s.postX}" y2="${s.y}"/>` +
+    // Bass strings end in a short coloured silk wrap next to the post
+    const k = 18 / Math.hypot(s.postX - s.nutX, s.y - HS.nutY);
+    const silk = art.silk ? `<line stroke="${art.silk}" stroke-width="${s.thick + 0.8}" stroke-linecap="round" x1="${s.postX}" y1="${s.y}" x2="${s.postX + (s.nutX - s.postX) * k}" y2="${s.y + (HS.nutY - s.y) * k}"/>` : '';
+    return `<line ${attrs} x1="${s.nutX}" y1="${HS.nutY}" x2="${s.postX}" y2="${s.y}"/>` + silk +
            `<line ${attrs} x1="${s.nutX}" y1="${HS.nutY}" x2="${s.nutX}" y2="${HS.h}"/>`;
   }).join('');
+  const frets = art.frets
+    ? [322, 346].map((y) => `<rect x="${bx0}" y="${y}" width="${bx1 - bx0}" height="2.5" fill="#c9ced6"/>`).join('')
+    : `<rect x="${bx0}" y="336" width="${bx1 - bx0}" height="3" fill="#b9bec6"/>`;
 
   $('headstockArt').setAttribute('viewBox', `0 0 ${HS.w} ${HS.h}`);
   $('headstockArt').innerHTML = `
     <defs>
-      <linearGradient id="wood" x1="0" x2="1">
-        <stop offset="0" stop-color="#3a2416"/><stop offset=".45" stop-color="#6a4327"/>
-        <stop offset=".7" stop-color="#57361f"/><stop offset="1" stop-color="#33200f"/>
-      </linearGradient>
+      ${art.face}
       <linearGradient id="board" x1="0" x2="1">
         <stop offset="0" stop-color="#1a120c"/><stop offset=".5" stop-color="#2b1d12"/><stop offset="1" stop-color="#1a120c"/>
       </linearGradient>
-      <radialGradient id="metal" cx=".35" cy=".35" r=".75">
-        <stop offset="0" stop-color="#f4f6f9"/><stop offset=".7" stop-color="#9aa1ab"/><stop offset="1" stop-color="#5f656e"/>
-      </radialGradient>
+      <radialGradient id="metal" cx=".35" cy=".35" r=".75">${art.metal}</radialGradient>
       <linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#e3e7ec"/><stop offset="1" stop-color="#737a84"/>
+        <stop offset="0" stop-color="${art.shaftTop}"/><stop offset="1" stop-color="${art.shaftBottom}"/>
       </linearGradient>
     </defs>
     ${shafts}
-    <path d="M100,44 Q180,4 260,44 L252,262 Q246,286 216,298 L144,298 Q114,286 108,262 Z" fill="url(#wood)" stroke="#20140b" stroke-width="2"/>
-    <g fill="none" stroke="#000" stroke-opacity=".13" stroke-width="1.5">
-      <path d="M122,52 Q140,160 128,288"/><path d="M168,30 Q160,150 170,296"/>
-      <path d="M205,28 Q214,170 198,296"/><path d="M240,48 Q226,160 236,282"/>
-    </g>
-    <text x="180" y="50" text-anchor="middle" fill="#e6c98f" fill-opacity=".55" font-size="12" font-weight="800" letter-spacing="3">FRETFREE</text>
-    <rect x="146" y="${HS.nutY}" width="68" height="${HS.h - HS.nutY}" fill="url(#board)"/>
-    <rect x="146" y="336" width="68" height="3" fill="#b9bec6"/>
-    <rect x="144" y="${HS.nutY - 4}" width="72" height="7" rx="2" fill="#ece3cc"/>
+    ${art.body(art.outline)}
+    <rect x="${bx0}" y="${HS.nutY}" width="${bx1 - bx0}" height="${HS.h - HS.nutY}" fill="url(#board)"/>
+    ${frets}
+    <rect x="${bx0 - 2}" y="${HS.nutY - 4}" width="${bx1 - bx0 + 4}" height="7" rx="2" fill="${art.nut}"/>
     ${posts}
     ${lines}`;
 }
