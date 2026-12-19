@@ -79,7 +79,7 @@ export function detectPitch(buf, sampleRate, opts = {}) {
  * than `max` (the old fixed gate) in a noisy one.
  */
 export class NoiseGate {
-  constructor({ min = 0.002, max = 0.008, factor = 3, risePerSec = 0.15 } = {}) {
+  constructor({ min = 0.002, max = 0.008, factor = 3, risePerSec = 0.03 } = {}) {
     Object.assign(this, { min, max, factor, risePerSec });
     this.floor = null;
     this.lastT = 0;
@@ -91,7 +91,7 @@ export class NoiseGate {
     this.lastT = t;
     if (rms >= 1e-4) {                         // skip digital silence while the mic starts up
       if (this.floor === null || rms < this.floor) this.floor = rms;   // follows quiet moments at once
-      else this.floor *= Math.pow(1 + this.risePerSec, dt / 1000);      // creeps up if it gets louder
+      else this.floor *= Math.pow(1 + this.risePerSec, dt / 1000);      // creeps up slowly, so strings ringing on don't raise it
     }
     return this.level;
   }

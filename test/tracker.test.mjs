@@ -103,3 +103,11 @@ test('noise gate: never stricter than the old fixed gate, and ignores start-up s
   gate.update(0.0001, (t += 15));                                    // a very quiet moment
   assert.equal(gate.level, 0.002);                                   // floor of the gate
 });
+
+test('noise gate: strings ringing on for a few seconds barely raise it', () => {
+  const gate = new NoiseGate();
+  let t = 0;
+  for (let i = 0; i < 60; i++) gate.update(0.0015, (t += 15));     // a quiet moment between plucks
+  for (let i = 0; i < 333; i++) gate.update(0.005, (t += 15));     // 5 s of another string ringing
+  assert.ok(gate.level < 0.0055, `gate ${gate.level}`);            // still well under the old 0.008
+});
