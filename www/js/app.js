@@ -609,25 +609,37 @@ function onNoteDone(idx) {
  * A soft two-note "blip" made on the spot (no sound file). The tuner's own microphone would
  * hear it, so detection pauses until it has died away.
  */
-function playChime() {
-  if (!state.chime || !ctx) return;
-  muteUntil = performance.now() + CHIME_MUTE_MS;
-  const t0 = ctx.currentTime + 0.01;
-  const out = ctx.createGain();
-  out.gain.value = 0.16;
-  out.connect(ctx.destination);
-  [[1046.5, 0], [1568, 0.085]].forEach(([freq, delay]) => {   // C6, then G6
+let previewCtx = null;
+
+/**
+ * A short, bright two-note "ding" (C6 then G6). Each note is bell-like: the tone itself plus
+ * overtones at 2x and 3x its pitch that fade faster, with a 3 ms attack, so it sounds crisp
+ * even on small speakers. It's done in ~0.6 s, inside the time the tuner stops listening.
+ */
+function playChime({ preview = false } = {}) {
+  if (!state.chime) return;
+  const ac = ctx || (preview ? (previewCtx ||= new AudioContext()) : null);
+  if (!ac) return;
+  if (!preview) muteUntil = performance.now() + CHIME_MUTE_MS;
+  const t0 = ac.currentTime + 0.01;
+  const out = ac.createGain();
+  out.gain.value = 0.2;
+  out.connect(ac.destination);
+  const PARTIALS = [[1, 1, 0.5], [2, 0.4, 0.22], [3, 0.18, 0.1]];   // [pitch ×, level, fade time s]
+  [[1046.5, 0], [1568, 0.085]].forEach(([freq, delay]) => {
     const t = t0 + delay;
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(1, t + 0.008);
-    env.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
-    osc.connect(env).connect(out);
-    osc.start(t);
-    osc.stop(t + 0.45);
+    for (const [mult, level, fade] of PARTIALS) {
+      const osc = ac.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq * mult;
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0, t);
+      env.gain.linearRampToValueAtTime(level, t + 0.003);
+      env.gain.exponentialRampToValueAtTime(0.0005, t + fade);
+      osc.connect(env).connect(out);
+      osc.start(t);
+      osc.stop(t + fade + 0.02);
+    }
   });
 }
 
@@ -806,7 +818,11 @@ function init() {
   $('a4Input').addEventListener('change', (e) => setA4(e.target.value));
   $('resetA4').addEventListener('click', () => setA4(440));
   $('chimeInput').checked = state.chime;
-  $('chimeInput').addEventListener('change', (e) => { state.chime = e.target.checked; store.set('chime', state.chime); });
+  $('chimeInput').addEventListener('change', (e) => {
+    state.chime = e.target.checked;
+    store.set('chime', state.chime);
+    if (state.chime) playChime({ preview: true });   // let people hear what they turned on
+  });
   document.querySelectorAll('[data-step]').forEach((b) =>
     b.addEventListener('click', () => setA4(state.a4 + Number(b.dataset.step))));
 
