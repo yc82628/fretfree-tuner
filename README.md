@@ -18,10 +18,27 @@ A free, open-source tuner for guitar, bass and ukulele. No ads, no accounts, no 
 
 ## Download (Android)
 
-Grab the latest `FretFree-x.y.z.apk` from the [Releases page](https://github.com/yc82628/fretfree-tuner/releases/latest), open it on your phone, and allow
-"install from unknown sources" when Android asks. Needs Android 8.0 or newer. The app asks for
-microphone access the first time you tap **Start tuner**. Audio is analysed on the phone and is
-never recorded or sent anywhere.
+Free, no Play Store account needed. Works on Android 8.0 or newer.
+
+1. **Download.** On your phone, open the [latest release](https://github.com/yc82628/fretfree-tuner/releases/latest)
+   and tap `FretFree-x.y.z.apk` under *Assets*. If your browser says the file might be harmful,
+   tap **Download anyway**. Browsers say this about every app that doesn't come from the Play Store.
+2. **Open it.** Tap the download when it finishes, or find it in your **Files** app under *Downloads*.
+3. **Allow the install.** The first time, Android asks whether to allow installing apps from your browser
+   or Files app. Tap **Settings**, turn on **Allow from this source**, then go back.
+4. **Install.** Tap **Install**. If Google Play Protect warns that it doesn't recognise the app, tap
+   **More details** → **Install anyway**. It warns about any app that isn't in the Play Store.
+5. **Tune.** Open FretFree, tap **Start tuner**, and allow microphone access.
+
+**Updating:** download the new APK and install it the same way. It installs over the old version
+and keeps your settings.
+
+**Privacy:** the sound is analysed on your phone. Nothing is recorded or sent anywhere, and the app
+has no ads, accounts or tracking. All the code is in this repository, and the APK is built from it by
+[GitHub Actions](.github/workflows/android.yml).
+
+No Android? [Use the web version](https://yc82628.github.io/fretfree-tuner/) in any modern browser.
+On iPhone, open it in Safari and choose **Share → Add to Home Screen**.
 
 ## Run it on your computer
 
