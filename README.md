@@ -4,6 +4,8 @@ A free, open-source tuner for guitar, bass and ukulele. No ads, no accounts, no 
 
 **[▶ Try it in your browser](https://yc82628.github.io/fretfree-tuner/)** · **[⬇ Download the Android app](https://github.com/yc82628/fretfree-tuner/releases/latest)**
 
+> **Looking for the APK?** It isn't in the code files above. It's on the **[Releases](https://github.com/yc82628/fretfree-tuner/releases/latest)** page: on a computer, find *Releases* in the right-hand sidebar; on a phone, scroll down past the file list. Tap the newest version, then tap `FretFree-x.y.z.apk` under *Assets*. You don't need a GitHub account or any code. See [Download (Android)](#download-android) for the full install steps.
+
 - **Tunes from your instrument's real sound**: it hears even quiet notes on a laptop mic. A headstock view (its own for guitar, bass and ukulele) lights up the string you're playing, a needle meter shows how far flat or sharp you are, and the circle around the note turns red, amber or green with plain-English hints ("Too low — tighten ↑")
 - **Satisfying finish**: hold a string in tune and a green outline draws around the circle, a bright chime plays, and that string gets a green outline on the headstock (the chime can be turned off in Settings)
 - **Guitar**: Standard, Drop D, Half step down, D Standard, Drop C♯, Drop C, Drop B, Open G, Open D, Open E, DADGAD
@@ -20,8 +22,12 @@ A free, open-source tuner for guitar, bass and ukulele. No ads, no accounts, no 
 
 Free, no Play Store account needed. Works on Android 8.0 or newer.
 
+The APK is published on GitHub's **Releases** page, not with the code files. It's a normal download:
+you don't need a GitHub account, and you don't have to run or build anything.
+
 1. **Download.** On your phone, open the [latest release](https://github.com/yc82628/fretfree-tuner/releases/latest)
-   and tap `FretFree-x.y.z.apk` under *Assets*. If your browser says the file might be harmful,
+   (or, on the main repository page, scroll down to **Releases** and tap the version marked *Latest*).
+   Scroll to *Assets* and tap `FretFree-x.y.z.apk`. If your browser says the file might be harmful,
    tap **Download anyway**. Browsers say this about every app that doesn't come from the Play Store.
 2. **Open it.** Tap the download when it finishes, or find it in your **Files** app under *Downloads*.
 3. **Allow the install.** The first time, Android asks whether to allow installing apps from your browser
