@@ -18,7 +18,7 @@ such as the key they're in or which chords fit, without writing the song for the
 
 **Version 1** (first release, about 0.7.0):
 
-- **Key finder:** play a riff or melody, and the app shows the likely key and its scale notes.
+- **Key finder:** strum some chords or play a riff, and the app shows the likely key and its scale notes.
 - **Chords that fit:** the chords that belong to that key, with guitar shapes.
   Tap one to see 3–4 common next chords, each with a reason.
 
@@ -27,7 +27,8 @@ such as the key they're in or which chords fit, without writing the song for the
 - Scale map: a fretboard showing where the key's notes are.
 - Capo helper: play a song in an easier shape, or move it to the singer's range.
 - Progression notepad: the player enters chords; the app labels them (I–V–vi–IV) and explains, without changing anything.
-- Strummed-chord recognition (hard; would be labelled "best guess").
+- Naming strummed chords ("that was an Am"). Version 1 hears the notes in a strum to find the key,
+  but doesn't name the chord. Would be labelled "best guess".
 - Optional "Ask about theory" using the player's *own* AI key: off by default, clearly marked as going online.
 
 ## 3. How it looks and works (version 1)
@@ -36,7 +37,7 @@ such as the key they're in or which chords fit, without writing the song for the
 ┌──────────────────────────────┐
 │  [ Tuner ]  [ Songwriting ]  │  ← mode switch at the top
 ├──────────────────────────────┤
-│  ● Listening… play a riff    │
+│  ● Listening… strum or pick  │
 │  E  G  A  B  D  E  G  …      │  ← notes appear as you play
 │                              │
 │  Sounds like  E minor        │  ← result, plus how sure it is
@@ -58,7 +59,8 @@ such as the key they're in or which chords fit, without writing the song for the
 Flow:
 
 1. The player switches to **Songwriting** and taps **Listen** (the same microphone start as the tuner).
-2. Each note they play appears as a chip. Notes are counted by how long they ring, not just how often.
+2. The notes they play appear as chips, one for a single note and several for a chord.
+   Notes are counted by how long they ring, not just how often.
 3. After enough notes (at least 5 different notes, or about 8 seconds of playing), the key appears.
    It updates as they keep playing. **Reset** clears it; **Change key** lets them pick any key by hand.
 4. Major and its relative minor share the same notes, so the app shows both ("E minor, or G major")
@@ -82,6 +84,7 @@ New files. Each piece of music logic is a pure module with no screen code, so it
 |---|---|
 | `www/js/theory.js` | Scales, chords in a key, Roman numerals, correct ♯/♭ spelling per key, next-chord table with reasons |
 | `www/js/keyfinder.js` | Turns played notes into a ranked list of keys with a confidence score |
+| `www/js/chroma.js` | Hears every note sounding at once (chords too) and adds up how long each one rings |
 | `www/js/notetracker.js` | Turns the tracker's frame-by-frame pitch into note events ("E, held 0.4 s") |
 | `www/js/chordshapes.js` | Guitar chord fingerings (open and barre shapes) as data |
 | `www/js/helper.js` | The Songwriting screen: note chips, key result, key picker, chord row, shape diagram |
@@ -101,6 +104,18 @@ Changes to existing files:
 - Round each reading to the nearest note. Accept a note once it holds steady for about 6 frames (~90 ms),
   so slides and pick noise don't count.
 - Record how long each note rings. Long notes say more about the key than quick passing notes.
+
+**Hearing chords (`chroma.js`)**
+
+The tuner's pitch detector finds one pitch, so a strummed chord confuses it. The first real recording
+for this feature was chords, so the key finder listens differently:
+
+- Take about 1/3 s of sound, split it into frequencies, and explain the peaks one note at a time,
+  removing each note's overtones before looking for the next.
+- Ignore sounds that aren't mostly notes, and notes held for less than 0.3 s. Knocking the guitar or
+  desk booms at a pitch of its own, and these two rules keep that out.
+- This feeds the key finder for chords and single notes alike. `notetracker.js` is for showing
+  single notes in order.
 
 **Finding the key (`keyfinder.js`)**
 
@@ -141,7 +156,7 @@ Changes to existing files:
 | # | Milestone | Visible to players? |
 |---|---|---|
 | 1 | `theory.js` + tests | No |
-| 2 | `notetracker.js` + `keyfinder.js` + tests, including replays of real guitar recordings | No |
+| 2 | `chroma.js` + `notetracker.js` + `keyfinder.js` + tests, including replays of real guitar recordings | No |
 | 3 | Mode switch, Listen screen, note chips, key result, Change key / Reset | Yes |
 | 4 | Chord row, chord shapes, next-chord suggestions | Yes |
 | 5 | Polish, test in Edge, release 0.7.0 | Release |

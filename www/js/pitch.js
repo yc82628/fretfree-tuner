@@ -136,6 +136,7 @@ export class PitchTracker {
     Object.assign(this, { historySize, octaveTolerance, onsetRatio, envHalfLifeMs, minOnsetRms, anchorClarity, lowerFrames });
     this.env = 0;
     this.lastT = 0;
+    this.onset = false;          // true on the frame a new pluck was heard (for the note tracker)
     this.reset();
   }
 
@@ -158,7 +159,8 @@ export class PitchTracker {
     const dt = this.lastT ? Math.max(0, t - this.lastT) : 0;
     this.lastT = t;
     const decayed = this.env * Math.pow(0.5, dt / this.envHalfLifeMs);
-    if (rms > this.minOnsetRms && rms > decayed * this.onsetRatio) this.reset(); // new pluck
+    this.onset = rms > this.minOnsetRms && rms > decayed * this.onsetRatio;     // new pluck?
+    if (this.onset) this.reset();
     this.env = Math.max(rms, decayed);
 
     if (!freq) return null;
