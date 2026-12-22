@@ -1,8 +1,9 @@
 // Offline support: network first (so updates show up right away), cache as fallback.
-const CACHE = 'fretfree-v7';
+const CACHE = 'fretfree-v8';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/app.js', 'js/pitch.js', 'js/notes.js', 'js/tunings.js',
+  'js/songwriting.js', 'js/songlistener.js', 'js/chroma.js', 'js/keyfinder.js', 'js/notetracker.js', 'js/theory.js',
 ];
 
 self.addEventListener('install', (e) => {

@@ -13,6 +13,7 @@ const PROFILE = {
 };
 
 const MAX_NOTE_MS = 1500;    // one long ringing note shouldn't outweigh a whole riff
+const SURE_AFTER_MS = 4000;  // never claim to be sure after less playing than this
 const MIN_PC_MS = 100;       // a note name needs this much ringing time to count as "played"
 
 /**
@@ -78,7 +79,7 @@ export function findKeyFromWeights(weights, playedMs) {
   // by the gap to the best key that is neither of them.
   const rival = ranked.find((r) => r !== best && r !== relative);
   const gap = best.score - rival.score;
-  const confidence = gap >= 0.1 ? 'clear' : gap >= 0.04 ? 'maybe' : 'unsure';
+  const confidence = gap >= 0.1 && playedMs >= SURE_AFTER_MS ? 'clear' : gap >= 0.04 ? 'maybe' : 'unsure';
   return { ready, best, relative, confidence, distinct, playedMs, ranked };
 }
 

@@ -87,13 +87,14 @@ New files. Each piece of music logic is a pure module with no screen code, so it
 | `www/js/chroma.js` | Hears every note sounding at once (chords too) and adds up how long each one rings |
 | `www/js/notetracker.js` | Turns the tracker's frame-by-frame pitch into note events ("E, held 0.4 s") |
 | `www/js/chordshapes.js` | Guitar chord fingerings (open and barre shapes) as data |
-| `www/js/helper.js` | The Songwriting screen: note chips, key result, key picker, chord row, shape diagram |
-| `test/theory.test.mjs`, `test/keyfinder.test.mjs` | Unit tests |
+| `www/js/songlistener.js` | Combines chords and quick single notes into the list of what was played, and the key so far |
+| `www/js/songwriting.js` | The Songwriting screen: note chips, key result, key picker (later: chord row, shape diagram) |
+| `test/theory.test.mjs`, `chroma`, `keyfinder`, `songlistener` | Unit tests |
 
 Changes to existing files:
 
-- `app.js`: a `mode` setting ('tuner' or 'helper'). In helper mode, `tick()` passes each pitch reading to
-  `notetracker` instead of the tuner display. The tuner code itself stays as it is.
+- `app.js`: a `mode` setting ('tuner' or 'song'). In song mode, `tick()` passes each pitch reading to
+  the Songwriting screen instead of the tuner display. The tuner code itself stays as it is.
 - `index.html` / `style.css`: the mode switch and the helper section, matching the current look.
 - `sw.js`: add the new files to the offline cache and bump the cache name.
 
@@ -172,6 +173,8 @@ for this feature was chords, so the key finder listens differently:
 
 ## 9. Decisions for the project owner
 
-- The mode's name: "Songwriting", "Write" or "Helper"?
-- Where the switch sits: a top toggle (as sketched) or a tab bar at the bottom?
-- Default note names: ♯ or ♭ (the app can choose per key automatically, which is what most theory books do).
+Built with these defaults in milestone 3; easy to change:
+
+- The mode is called "Songwriting".
+- The switch sits in the header, so the tuner screen loses no height.
+- The app picks ♯ or ♭ to suit each key, as most theory books do.

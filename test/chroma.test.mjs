@@ -106,6 +106,18 @@ test('collector: a knock\'s short boom doesn\'t count; a ringing note does, from
   assert.equal(feed(null, 20).playedMs, 0);
 });
 
+test('collector: a wandering pitch must hold longer, and a short dropout is forgiven', () => {
+  const at = (hz) => ({ notes: [{ midi: 56, pc: 8, level: 1, hz }], clarity: 0.9 });
+  const feed = (sounds) => { const c = new NoteCollector(); sounds.forEach((s, i) => c.update(s, i * 100)); return c.weights[8]; };
+  const steady = Array(6).fill(at(207.65)), boom = [205, 209, 206, 210, 205, 209].map(at);
+  assert.equal(feed(steady), 500);
+  assert.equal(feed(boom), 0, 'a guitar body\'s boom');
+  assert.ok(feed([...boom, ...boom]) > 0, 'but it counts if it really goes on');
+  const gone = { notes: [], clarity: 0.9 };
+  assert.ok(feed([at(207.65), at(207.65), gone, at(207.65), at(207.65), at(207.65)]) > 0, 'one missed slice');
+  assert.equal(feed([at(207.65), at(207.65), gone, gone, gone, at(207.65), at(207.65)]), 0, 'really stopped');
+});
+
 test('chord progressions give the expected key', () => {
   for (const [want, chords] of [['G', 'G C D G'], ['Am', 'Am Dm E Am'], ['F#m', 'F Bm F#m C#m']]) {
     assert.equal(keyId(keyOf(chords).best.key), want, chords);

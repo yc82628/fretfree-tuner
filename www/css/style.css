@@ -45,6 +45,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .icon-btn:hover { color: var(--text); }
 
+/* Tuner / Songwriting switch. It sits in the header, so the tuner keeps all its height. */
+.top { gap: 10px; }
+.mode-switch {
+  display: flex; gap: 2px; padding: 3px;
+  background: var(--well); border: 1px solid var(--line); border-radius: 12px;
+}
+.mode-switch button {
+  padding: 6px 12px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--muted); font-size: .85rem; font-weight: 700;
+}
+.mode-switch button[aria-pressed="true"] { background: var(--line); color: var(--text); }
+.app[data-mode="song"] .tuner-only, .app[data-mode="tuner"] .song-only { display: none; }
+@media (max-width: 374px) { .brand span { display: none; } }
+
 /* ---------- tuning bar ---------- */
 .tuning-bar { display: flex; gap: 10px; align-items: stretch; }
 .tuning-pill {
@@ -206,6 +220,65 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .peg .delta.up { background: #6cb4ff; color: #04182c; }
 
 .chromatic-hint { text-align: center; color: var(--muted); font-size: .9rem; padding: 24px 0; }
+
+/* ---------- songwriting ---------- */
+.song { display: flex; flex-direction: column; gap: 14px; flex: 1; min-width: 0; }
+.song [hidden] { display: none; }
+.song p { margin: 0; }
+.song-status { text-align: center; color: var(--muted); font-size: .92rem; padding-top: 6px; }
+.song-status.err { color: var(--bad); font-weight: 700; }
+
+/* What was played: one box per note or chord, newest on the right */
+.song-notes {
+  display: flex; gap: 8px; margin: 0; padding: 4px 0 8px;
+  list-style: none; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+}
+.played {
+  flex: none; display: flex; gap: 4px; padding: 5px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+}
+.played span {
+  display: grid; place-items: center; min-width: 32px; height: 34px; padding: 0 6px;
+  border: 1px solid transparent; border-radius: 8px;
+  background: #262b35; font-weight: 700;
+}
+.played:last-child { border-color: var(--muted); }
+.played .outside, .song-outside span { border: 1px dashed var(--warn); }
+.song-outside { color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.song-outside span { padding: 0 5px; border-radius: 5px; color: var(--text); }
+
+.song-key {
+  display: grid; justify-items: center; gap: 10px;
+  padding: 20px 16px; text-align: center;
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+}
+.song-lead { color: var(--muted); font-size: .92rem; }
+.song-key-name { font-size: 2.5rem; font-weight: 800; line-height: 1.15; }
+.song-key.empty .song-key-name { opacity: .3; }
+.song-relative {
+  padding: 8px 14px; background: var(--well);
+  border: 1px solid var(--line); border-radius: 12px; font-weight: 600;
+}
+.song-relative small { color: var(--muted); font-weight: 400; }
+.song-scale { display: flex; gap: 5px; margin: 4px 0 0; padding: 0; list-style: none; width: 100%; max-width: 340px; }
+.song-scale li {
+  flex: 1; display: grid; place-items: center; height: 40px;
+  background: #262b35; border-radius: 9px; font-weight: 700;
+}
+.song-scale .home { background: var(--ok); color: #06210f; }
+.song-why { color: var(--muted); font-size: .85rem; line-height: 1.45; max-width: 36ch; }
+.song-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.song-actions button:disabled { opacity: .4; cursor: default; }
+
+.key-list h3 { margin: 18px 0 8px; font-size: .92rem; }
+.key-list small { color: var(--muted); font-weight: 400; }
+.key-list button {
+  padding: 12px 4px; background: var(--well);
+  border: 1px solid var(--line); border-radius: 12px; font-weight: 700;
+}
+.key-list button[aria-pressed="true"] { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.key-list .key-auto { width: 100%; }
+.key-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 
 /* ---------- controls ---------- */
 .controls {

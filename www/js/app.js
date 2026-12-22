@@ -1,6 +1,7 @@
 import { detectPitch, downsample, NoiseGate, PitchTracker } from './pitch.js';
 import { INSTRUMENTS, findInstrument, findTuning } from './tunings.js';
 import { noteToMidi, midiToFreq, freqToMidi, midiToName, centsOff, splitNote, pretty } from './notes.js';
+import { SongwritingScreen } from './songwriting.js';
 
 const IN_TUNE_CENTS = 5;        // within ±5 cents counts as in tune
 const IN_TUNE_HOLD_MS = 900;    // hold it there this long and the circle closes (string done)
@@ -33,8 +34,10 @@ const state = {
   listening: false,
   tuned: new Set(),       // string indexes that reached "in tune"
   chime: store.get('chime', true),
+  mode: store.get('mode', 'tuner') === 'song' ? 'song' : 'tuner',   // which screen is showing
 };
 
+let song = null;          // the Songwriting screen
 let ctx = null, analyser = null, buf = null, work = null, source = null, micStream = null, rafId = 0, wakeLock = null;
 let decimation = 1, lastDetect = 0;
 const tracker = new PitchTracker();
@@ -412,6 +415,7 @@ function goIdle() {
 }
 
 function showError(msg) {
+  song.fail(msg);
   setMeterState('err');
   $('status').textContent = msg;
 }
@@ -530,13 +534,12 @@ function attach(node) {
   work = new Float32Array(WINDOW);
   node.connect(analyser);
   source = node;
+  song.attach(node);
   state.listening = true;
   tracker.reset();
   noiseGate = new NoiseGate();
   silent = SILENCE_FRAMES;
-  $('startLabel').textContent = 'Listening… tap to stop';
-  $('startBtn').classList.add('listening');
-  $('startBtn').setAttribute('aria-label', 'Stop tuner');
+  renderMicButton();
   goIdle();
   requestWakeLock();
   if (debugAudio) startCapture(node).catch((e) => recBadge(`sound NOT recorded: ${e.message || e}`));
@@ -551,13 +554,31 @@ function stop() {
   try { source?.stop?.(); } catch { /* not an oscillator */ }
   source?.disconnect();
   source = null;
+  song.detach();
   state.listening = false;
-  $('startLabel').textContent = 'Start tuner';
-  $('startBtn').classList.remove('listening');
-  $('startBtn').setAttribute('aria-label', 'Start tuner');
+  renderMicButton();
   wakeLock?.release().catch(() => {});
   wakeLock = null;
   goIdle();
+}
+
+function renderMicButton() {
+  const on = state.listening, tuner = state.mode === 'tuner';
+  $('startLabel').textContent = on ? 'Listening… tap to stop' : tuner ? 'Start tuner' : 'Start listening';
+  $('startBtn').classList.toggle('listening', on);
+  $('startBtn').setAttribute('aria-label', on ? 'Stop listening' : tuner ? 'Start tuner' : 'Start listening');
+}
+
+/** Switch between the tuner and the Songwriting screen. The microphone stays as it was. */
+function setMode(mode) {
+  state.mode = mode;
+  store.set('mode', mode);
+  document.querySelector('.app').dataset.mode = mode;
+  document.querySelectorAll('#modeSwitch [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  tracker.reset();
+  silent = SILENCE_FRAMES;
+  goIdle();
+  renderMicButton();
 }
 
 async function requestWakeLock() {
@@ -577,6 +598,11 @@ function tick(now = performance.now()) {
   const gate = noiseGate.update(rms, now);
   const r = detectPitch(work, ctx.sampleRate / decimation, { ...detectRange(), rmsGate: gate });
   const f = tracker.update(r ? r.freq : null, rms, now, r ? r.clarity : 0);
+  if (state.mode === 'song') {
+    if (r) silent = 0; else if (++silent === SILENCE_FRAMES) tracker.reset();
+    song.hear({ freq: f, onset: tracker.onset, rms, loud: rms >= gate, t: now });
+    return;
+  }
   const rec = debugLog && { t: Math.round(now), rms: +rms.toFixed(4), gate: +gate.toFixed(4) };
 
   if (!r) {
@@ -791,7 +817,13 @@ function init() {
   renderTuningBar();
   renderPegs();
   setA4(state.a4);
-  goIdle();
+  song = new SongwritingScreen({ a4: () => state.a4 });
+  setMode(state.mode);
+
+  $('modeSwitch').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mode]');
+    if (b && b.dataset.mode !== state.mode) setMode(b.dataset.mode);
+  });
 
   $('tuningBtn').addEventListener('click', openTuningSheet);
   $('instrumentTabs').addEventListener('click', (e) => {
@@ -849,6 +881,7 @@ function init() {
 
   // Developer hook: open with ?debug, then in the console:
   //   tunerDebug.tone(82.41)  feed a test tone instead of the microphone
+  //   tunerDebug.feed((ctx) => node)  the same with any Web Audio source, such as a recording
   //   tunerDebug.log          every frame the detector saw (time, loudness, pitch, target, cents)
   // Add &record to also save the raw microphone sound (local dev server only).
   const params = new URLSearchParams(location.search);
@@ -876,6 +909,7 @@ function init() {
         osc.start();
         attach(osc);
       },
+      feed(makeNode) { if (state.listening) stop(); attach(makeNode(audio())); },
       stop,
     };
   }

@@ -43,7 +43,8 @@ export function fft(re, im) {
 
 /** How many samples soundingNotes() needs at this sample rate (about a third of a second). */
 export const chromaWindow = (sampleRate) => FFT_SIZE * decimationFor(sampleRate);
-const decimationFor = (sampleRate) => Math.max(1, Math.round(sampleRate / TARGET_RATE));
+// At most 8, because the browser's analyser hands over 32768 samples at a time
+const decimationFor = (sampleRate) => Math.min(8, Math.max(1, Math.round(sampleRate / TARGET_RATE)));
 
 const lastBin = (binHz) => Math.min(FFT_SIZE / 2 - 2, Math.ceil(MAX_PEAK_HZ / binHz));
 const binWidth = (sampleRate) => sampleRate / decimationFor(sampleRate) / FFT_SIZE;
@@ -86,7 +87,7 @@ function peaks(mag, binHz) {
 }
 
 /**
- * The notes sounding in a slice of audio: { notes: [{ midi, pc, level }], clarity }.
+ * The notes sounding in a slice of audio: { notes: [{ midi, pc, level, hz }], clarity }.
  * Strongest note first; `level` is relative to it. `clarity` (0-1) is how much of the sound those
  * notes account for: near 1 for ringing strings, around 0.2 for a knock or typing.
  * @param {Float32Array} buf         at least chromaWindow(sampleRate) samples
@@ -142,6 +143,8 @@ export function soundingNotes(buf, sampleRate, { a4 = 440, maxNotes = 6, minLeve
     best.s.forEach((p, i) => {
       if (!p) return;
       if (i === 0) { p.left = 0; return; }
+      // The mic missed the note's own pitch, so its first overtones are all there is of it
+      if (!best.own && i <= 2) { p.left = 0; return; }
       const before = best.s[i - 1]?.mag ?? 0, after = best.s[i + 1]?.mag ?? 0;
       p.left = Math.max(0, p.left - Math.max(0.5 * (before + after), 0.3 * best.score * 0.75 ** i));
     });
@@ -152,7 +155,7 @@ export function soundingNotes(buf, sampleRate, { a4 = 440, maxNotes = 6, minLeve
   }
   const found = notes.filter((n) => n.midi !== null);
   return {
-    notes: found.map(({ midi, pc, level }) => ({ midi, pc, level })),
+    notes: found.map(({ midi, pc, level, hz }) => ({ midi, pc, level, hz })),
     clarity: explained(mag, binHz, found.map((n) => n.hz)),
   };
 }
@@ -179,20 +182,24 @@ function explained(mag, binHz, pitches) {
  * Adds up how long each note name has been sounding, for the key finder. Feed it a slice of
  * sound about ten times a second.
  *
- * Knocking the guitar or the desk makes its body boom at a pitch of its own (around B2 in the
- * recordings this was tuned on). Two rules keep that out: the sound must be mostly notes, and a
- * note must hold for a moment. Together they let nothing through in 13 minutes of typing.
+ * A guitar's body has pitches of its own (around B2 and G#3 in the recordings this was tuned on),
+ * and a knock or a hard strum sets them off. Three rules keep most of that out: the sound must be
+ * mostly notes, a note must hold for a moment, and a note whose pitch wanders must hold for longer.
+ * A string's pitch stays put; the body's boom wanders and is gone in half a second.
  */
 export class NoteCollector {
   /**
    * @param {object} [o]
    * @param {number} [o.minClarity=0.6]  how much of the sound must be notes
    * @param {number} [o.minHoldMs=300]   how long a note must hold before it counts
+   * @param {number} [o.wobbleCents=8]   a pitch that moves more than this between slices is wandering
+   * @param {number} [o.wobblyHoldMs=600] how long a wandering note must hold
+   * @param {number} [o.gapMs=150]       a faint note may drop out this long without starting over
    * @param {number} [o.maxRingMs=1500]  one chord left ringing stops counting after this long
    * @param {number} [o.maxStepMs=250]   longest time one slice can stand for (after a pause, say)
    */
-  constructor({ minClarity = 0.6, minHoldMs = 300, maxRingMs = 1500, maxStepMs = 250 } = {}) {
-    Object.assign(this, { minClarity, minHoldMs, maxRingMs, maxStepMs });
+  constructor({ minClarity = 0.6, minHoldMs = 300, wobbleCents = 8, wobblyHoldMs = 600, gapMs = 150, maxRingMs = 1500, maxStepMs = 250 } = {}) {
+    Object.assign(this, { minClarity, minHoldMs, wobbleCents, wobblyHoldMs, gapMs, maxRingMs, maxStepMs });
     this.reset();
   }
 
@@ -220,15 +227,19 @@ export class NoteCollector {
     const add = new Array(12).fill(0);      // octaves of one note count once
     for (const n of notes) {
       const was = before.get(n.midi);
-      const now = { ms: was ? was.ms + dt : 0, waiting: was ? was.waiting : 0, counted: was && !onset ? was.counted : 0 };
+      const moved = was && n.hz && was.hz ? Math.abs(1200 * Math.log2(n.hz / was.hz)) : 0;
+      const now = { hz: n.hz, slices: was ? was.slices + 1 : 0, moved: was ? was.moved + moved : 0, ms: was ? was.ms + dt : 0, waiting: was ? was.waiting : 0, counted: was && !onset ? was.counted : 0 };
+      now.seen = t;
       this.held.set(n.midi, now);
       if (was && now.counted < this.maxRingMs) now.waiting += dt * Math.sqrt(n.level);
-      if (now.ms < this.minHoldMs) continue;
+      const wobbly = now.moved > this.wobbleCents * now.slices;
+      if (now.ms < (wobbly ? this.wobblyHoldMs : this.minHoldMs)) continue;
       this.sounding.push(n);
       add[n.pc] = Math.max(add[n.pc], now.waiting);   // includes the time spent proving itself
       now.counted += now.waiting;
       now.waiting = 0;
     }
+    for (const [midi, was] of before) if (!this.held.has(midi) && t - was.seen <= this.gapMs) this.held.set(midi, was);
     for (let pc = 0; pc < 12; pc++) this.weights[pc] += add[pc];
     if (this.sounding.length) this.playedMs += dt;
   }

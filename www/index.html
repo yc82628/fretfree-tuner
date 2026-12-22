@@ -12,18 +12,22 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <main class="app">
+  <main class="app" data-mode="tuner">
     <header class="top">
       <div class="brand">
         <img src="icons/icon.svg" alt="" width="26" height="26">
         <span>FretFree</span>
+      </div>
+      <div id="modeSwitch" class="mode-switch" role="group" aria-label="What to do">
+        <button type="button" data-mode="tuner" aria-pressed="true">Tuner</button>
+        <button type="button" data-mode="song" aria-pressed="false">Songwriting</button>
       </div>
       <button id="settingsBtn" class="icon-btn" aria-label="Settings" title="Settings">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
       </button>
     </header>
 
-    <div class="tuning-bar">
+    <div class="tuning-bar tuner-only">
       <button id="tuningBtn" class="tuning-pill" aria-haspopup="dialog">
         <span id="tuningKicker" class="pill-kicker">Guitar</span>
         <span id="tuningName" class="pill-name">Standard</span>
@@ -34,9 +38,9 @@
         <span class="dot"></span>Auto
       </button>
     </div>
-    <p id="tuningChanges" class="tuning-changes"></p>
+    <p id="tuningChanges" class="tuning-changes tuner-only"></p>
 
-    <section id="meter" class="meter idle" aria-live="polite">
+    <section id="meter" class="meter idle tuner-only" aria-live="polite">
       <!-- Hold a note in tune and a green outline draws itself around the circle -->
       <div id="dial" class="dial">
         <svg class="dial-ring" viewBox="0 0 120 120" aria-hidden="true">
@@ -60,12 +64,32 @@
       <div id="detail" class="detail">&nbsp;</div>
     </section>
 
-    <section id="headstock" class="headstock">
+    <section id="headstock" class="headstock tuner-only">
       <svg id="headstockArt" viewBox="0 0 360 380" aria-hidden="true"></svg>
       <div id="pegButtons"></div>
     </section>
-    <section id="chromaticHint" class="chromatic-hint" hidden>
+    <section id="chromaticHint" class="chromatic-hint tuner-only" hidden>
       Chromatic mode: play any note on any instrument.
+    </section>
+
+    <!-- Songwriting: what you played, the key it suggests, and buttons to overrule it -->
+    <section id="song" class="song song-only" aria-label="Songwriting">
+      <p id="songStatus" class="song-status" role="status"></p>
+      <ol id="songNotes" class="song-notes" aria-label="What you played" tabindex="0" hidden></ol>
+      <p id="songOutside" class="song-outside" hidden><span>Dashed</span> notes are outside the key. That's often what makes a song interesting.</p>
+      <div id="songKey" class="song-key">
+        <div aria-live="polite">
+          <div id="songLead" class="song-lead"></div>
+          <div id="songKeyName" class="song-key-name"></div>
+        </div>
+        <button type="button" id="songRelative" class="song-relative" hidden></button>
+        <ol id="songScale" class="song-scale" aria-label="Notes in this key" hidden></ol>
+        <p id="songWhy" class="song-why"></p>
+      </div>
+      <div class="song-actions">
+        <button type="button" id="songChange" class="secondary" aria-haspopup="dialog">Change key</button>
+        <button type="button" id="songReset" class="secondary">Reset</button>
+      </div>
     </section>
 
     <div class="controls">
@@ -87,6 +111,14 @@
     <div id="tuningList" class="tuning-list" role="listbox" aria-label="Tunings"></div>
   </dialog>
 
+  <dialog id="keySheet" class="sheet">
+    <div class="sheet-head">
+      <h2>Choose the key</h2>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div id="keyList" class="key-list"></div>
+  </dialog>
+
   <dialog id="micHelp" class="sheet">
     <div class="mic-help">
       <div class="mic-icon" aria-hidden="true">
@@ -95,7 +127,7 @@
       <h2 id="micHelpTitle">Allow the microphone</h2>
       <p id="micHelpText" class="mic-help-text"></p>
       <ol id="micHelpSteps" class="mic-steps"></ol>
-      <p class="mic-privacy">FretFree only listens while the tuner is on. Nothing is recorded or sent anywhere.</p>
+      <p class="mic-privacy">FretFree only listens while the mic button is on. Nothing is recorded or sent anywhere.</p>
       <div class="dialog-actions">
         <button type="button" class="secondary" data-close>Not now</button>
         <button type="button" id="micHelpAction" class="primary">Try again</button>
