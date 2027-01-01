@@ -3,10 +3,12 @@
 
 import { chromaWindow, soundingNotes } from './chroma.js';
 import { SongListener } from './songlistener.js';
+import { ChordPanel } from './chordpanel.js';
 import { ALL_KEYS, isInKey, keyId, keyName, makeKey, mod12, prettyName, relativeKey, scaleNotes, SCALES } from './theory.js';
 import { midiToName } from './notes.js';
 
 const SLICE_MS = 100;          // look for chords ten times a second
+const KEY_HOLD_MS = 1000;      // a new answer must last this long before the screen changes
 const SHOWN = 16;              // most recent notes and chords on screen
 const $ = (id) => document.getElementById(id);
 const title = (key) => prettyName(keyName(key));
@@ -14,9 +16,10 @@ const title = (key) => prettyName(keyName(key));
 const LEAD = { clear: 'Sounds like', maybe: 'Maybe', unsure: 'Hard to tell, but closest to' };
 
 export class SongwritingScreen {
-  /** @param {{ a4: () => number }} settings */
-  constructor({ a4 }) {
+  /** @param {{ a4: () => number, guitarShapes: () => boolean }} settings  `guitarShapes`: guitar in standard tuning? */
+  constructor({ a4, guitarShapes }) {
     this.a4 = a4;
+    this.panel = new ChordPanel({ shapes: guitarShapes });
     this.chosen = null;        // a key picked by hand, which beats whatever is heard
     this.listening = false;
     this.analyser = null;
@@ -38,6 +41,7 @@ export class SongwritingScreen {
     this.chosen = null;
     this.lastSlice = 0;
     this.found = this.listener.key();
+    this.rival = null;
     this.message = '';
     this.render();
   }
@@ -83,8 +87,17 @@ export class SongwritingScreen {
       sound = soundingNotes(this.slice, this.analyser.context.sampleRate, { a4: this.a4() });
     }
     this.listener.sound(sound, t);
-    this.found = this.listener.key();
+    this.#hearKey(t);
     this.render();
+  }
+
+  /** Update the best guess, but don't jump to another key (and other chords) on one stray strum. */
+  #hearKey(t) {
+    const found = this.listener.key();
+    const id = found.best && keyId(found.best.key), was = this.found.best && keyId(this.found.best.key);
+    if (!was || id === was) { this.found = found; this.rival = null; return; }
+    if (this.rival?.id !== id) this.rival = { id, since: t };
+    if (t - this.rival.since >= KEY_HOLD_MS) { this.found = found; this.rival = null; }
   }
 
   /** The key everything on screen is about: the player's choice, else the best guess. */
@@ -144,6 +157,7 @@ export class SongwritingScreen {
     }
     $('songRelative').hidden = $('songScale').hidden = !key;
     $('songReset').disabled = !played.length && !this.chosen;
+    this.panel.show(key);
   }
 
   #renderPicker() {

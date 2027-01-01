@@ -1,7 +1,7 @@
 {
   "name": "fretfree-tuner",
   "version": "0.6.1",
-  "description": "A free, open-source guitar tuner with alternate tunings and reference tones. No ads, no subscriptions.",
+  "description": "A free, open-source tuner and songwriting helper for guitar, bass and ukulele. No ads, no subscriptions.",
   "type": "module",
   "private": true,
   "license": "MIT",

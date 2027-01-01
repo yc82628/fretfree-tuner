@@ -38,7 +38,7 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Test pitch detection and reference tones
+      - name: Run the tests
         run: npm test
 
       - uses: actions/setup-java@v6
@@ -104,7 +104,9 @@ jobs:
 
       - name: Publish GitHub Release
         if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v3
+        # Pinned to an exact commit: this outside action gets permission to publish releases, so a
+        # moved tag can't swap in different code. (It's v3; update by looking up the new tag's commit.)
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
         with:
           files: dist/*.apk
           generate_release_notes: true

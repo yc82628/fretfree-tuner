@@ -8,7 +8,7 @@ A free, open-source tuner for guitar, bass and ukulele. No ads, no accounts, no 
 
 - **Tunes from your instrument's real sound**: it hears even quiet notes on a laptop mic. A headstock view (its own for guitar, bass and ukulele) lights up the string you're playing, a needle meter shows how far flat or sharp you are, and the circle around the note turns red, amber or green with plain-English hints ("Too low — tighten ↑")
 - **Satisfying finish**: hold a string in tune and a green outline draws around the circle, a bright chime plays, and that string gets a green outline on the headstock (the chime can be turned off in Settings)
-- **Songwriting helper** (new, still being built): strum some chords or play a riff and see the notes and the likely key. It suggests, you decide: change the key by hand any time
+- **Songwriting helper** (new, still being built): strum some chords or play a riff and see the notes, the likely key, and the chords that fit it, with finger shapes for guitar and ideas for where to go next. It suggests, you decide: change the key by hand any time
 - **Guitar**: Standard, Drop D, Half step down, D Standard, Drop C♯, Drop C, Drop B, Open G, Open D, Open E, DADGAD
 - **Bass**: Standard (E A D G), Drop D, Half step down, D Standard, BEAD, and 5-string (low B)
 - **Ukulele**: Standard re-entrant G C E A, Low G, D tuning, and Baritone (D G B E)
@@ -82,7 +82,7 @@ build locally in Android Studio.
 | `www/js/tunings.js` | Instruments and their tunings, in string order, plus each instrument's pitch range. Add your own here. |
 | `www/js/notes.js` | Note name ↔ MIDI number ↔ frequency math. |
 | `www/js/chroma.js`, `keyfinder.js`, `theory.js`, `songlistener.js` | The songwriting helper: hears whole chords, works out the key. The plan is in [docs/songwriting-helper.md](docs/songwriting-helper.md). |
-| `www/js/songwriting.js` | The Songwriting screen. |
+| `www/js/songwriting.js`, `chordpanel.js`, `chordshapes.js` | The Songwriting screen, its chord panel and the guitar finger shapes. |
 | `www/js/app.js` | UI, microphone, and the detection loop. |
 
 For developers: open `http://localhost:5173/?debug` and run `tunerDebug.tone(82.41)` in the console to feed in a test tone instead of the mic.

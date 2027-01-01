@@ -86,10 +86,11 @@ New files. Each piece of music logic is a pure module with no screen code, so it
 | `www/js/keyfinder.js` | Turns played notes into a ranked list of keys with a confidence score |
 | `www/js/chroma.js` | Hears every note sounding at once (chords too) and adds up how long each one rings |
 | `www/js/notetracker.js` | Turns the tracker's frame-by-frame pitch into note events ("E, held 0.4 s") |
-| `www/js/chordshapes.js` | Guitar chord fingerings (open and barre shapes) as data |
+| `www/js/chordshapes.js` | Guitar chord fingerings (open and barre shapes, plus easier versions of hard ones) as data |
 | `www/js/songlistener.js` | Combines chords and quick single notes into the list of what was played, and the key so far |
-| `www/js/songwriting.js` | The Songwriting screen: note chips, key result, key picker (later: chord row, shape diagram) |
-| `test/theory.test.mjs`, `chroma`, `keyfinder`, `songlistener` | Unit tests |
+| `www/js/songwriting.js` | The Songwriting screen: note chips, key result, key picker |
+| `www/js/chordpanel.js` | The chord row, finger-shape diagram and next-chord ideas |
+| `test/theory.test.mjs`, `chroma`, `keyfinder`, `songlistener`, `chordshapes` | Unit tests |
 
 Changes to existing files:
 
@@ -140,7 +141,9 @@ for this feature was chords, so the key finder listens differently:
 
 - Version 1 covers guitar in standard tuning, shown as small SVG chord diagrams.
 - In other tunings, the shapes are hidden with a note. Working out shapes for any tuning can come later.
-- Bass shows root notes; ukulele gets shapes later. Neither can be tested on a real instrument yet.
+- Barre chords that have a simpler four-string version offer it with one tap.
+- Bass and ukulele show the chord's notes without a shape for now. Neither can be tested on a real
+  instrument yet.
 
 ## 6. Testing
 

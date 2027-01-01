@@ -491,7 +491,17 @@ async function onMicHelpAction() {
   else retryFromHelp();
 }
 
+let starting = false;
+
+/** Start listening. A second tap while the microphone is still opening is ignored. */
 async function start() {
+  // Without this, two quick taps opened the mic twice, and "stop" only closed one of them
+  if (starting || state.listening) return;
+  starting = true;
+  try { await openMic(); } finally { starting = false; }
+}
+
+async function openMic() {
   if (isNative()) {
     const perm = await nativeMicPermission();
     if (perm === 'denied') { showMicHelp('native-denied'); return; }
@@ -521,6 +531,9 @@ async function start() {
   }
   if ($('micHelp').open) $('micHelp').close();
   micHelpMode = null;
+  // Unplugged, taken by another app, or permission withdrawn: stop instead of listening to silence
+  const stream = micStream;
+  stream.getAudioTracks().forEach((t) => t.addEventListener('ended', () => { if (micStream === stream) stop(); }));
   attach(ac.createMediaStreamSource(micStream));
 }
 
@@ -579,6 +592,7 @@ function setMode(mode) {
   silent = SILENCE_FRAMES;
   goIdle();
   renderMicButton();
+  song.render();   // the instrument may have changed since it was last on screen
 }
 
 async function requestWakeLock() {
@@ -817,7 +831,10 @@ function init() {
   renderTuningBar();
   renderPegs();
   setA4(state.a4);
-  song = new SongwritingScreen({ a4: () => state.a4 });
+  song = new SongwritingScreen({
+    a4: () => state.a4,
+    guitarShapes: () => state.instrumentId === 'guitar' && tuning() === standardOf(instrument()),
+  });
   setMode(state.mode);
 
   $('modeSwitch').addEventListener('click', (e) => {
@@ -867,6 +884,8 @@ function init() {
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible') return;
     if (state.listening) requestWakeLock();
+    // Phones can pause the audio while the app is in the background; carry on where it left off
+    if (state.listening && ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
     // Back from Android settings: if the mic is now allowed, start tuning straight away
     if (micHelpMode === 'native-denied') {
       const { microphone } = await nativeMic('checkPermissions').catch(() => ({}));
