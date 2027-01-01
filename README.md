@@ -2,7 +2,7 @@
 
 A free, open-source tuner for guitar, bass and ukulele. No ads, no accounts, no subscriptions.
 
-**[▶ Try it in your browser](https://yc82628.github.io/fretfree-tuner/)** · **[⬇ Download the Android app](https://github.com/yc82628/fretfree-tuner/releases/latest)**
+**[▶ Try it in your browser](https://yc82628.github.io/fretfree-tuner/)** · **[⬇ Download the Android app](https://github.com/yc82628/fretfree-tuner/releases/latest)** · **[📖 How it works](https://yuchuan.vercel.app/fretfree-tuner.html)**
 
 > **Looking for the APK?** It isn't in the code files above. It's on the **[Releases](https://github.com/yc82628/fretfree-tuner/releases/latest)** page: on a computer, find *Releases* in the right-hand sidebar; on a phone, scroll down past the file list. Tap the newest version, then tap `FretFree-x.y.z.apk` under *Assets*. You don't need a GitHub account or any code. See [Download (Android)](#download-android) for the full install steps.
 
