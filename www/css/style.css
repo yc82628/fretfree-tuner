@@ -140,8 +140,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
   transition: left .1s ease-out, background .15s, opacity .3s;
 }
 .app.ok .nm-zone { opacity: .38; }
-.app.idle .nm-scale { opacity: .45; }
-.app.idle .nm-needle { opacity: .5; }
+/* Dim the meter while idle, but not its numbers: they must stay readable (contrast) */
+.app.idle .nm-tick { opacity: .45; }
+.app.idle .nm-zone { opacity: .07; }
+.app.idle .nm-needle { opacity: .25; }
 
 .status { margin-top: 6px; font-size: 1.05rem; font-weight: 700; min-height: 1.4em; }
 .detail { color: var(--muted); font-size: .8rem; margin-top: 2px; font-variant-numeric: tabular-nums; min-height: 1.2em; }

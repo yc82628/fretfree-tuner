@@ -13,7 +13,7 @@ import { findKeyFromWeights, pitchClassWeights } from './keyfinder.js';
 import { keyId, relativeKey } from './theory.js';
 
 const SETTLE_MS = 450;         // by now the previous chord is out of the ~1/3 s slice of sound
-const GROW_MS = 1500;          // strings can join a chord until this long after the strum
+const GROW_MS = 1000;          // a chord's box fills in for this long: strumming it again only adds missed strings
 const CHECK_MS = 600;          // how long a quick note waits for chroma.js to agree
 const STRUM_RISE = 1.4;        // this much louder than a moment ago means a new strum
 const STRUM_LOOKBACK_MS = 150;
@@ -97,7 +97,9 @@ export class SongListener {
     const e = this.entry;
     // A new pluck is always a new entry; without one, a different note is a hammer-on or slide,
     // unless a chord is ringing (then it's just one of its strings)
-    if (e && e.notes.size > 1 && e.notes.has(note.pc)) return;   // the same chord again, or picked
+    // The same chord strummed again, or one of its strings picked: not a new note
+    const ringing = this.collector.sounding.length > 1 && this.collector.sounding.some((n) => n.pc === note.pc);
+    if (e && e.notes.has(note.pc) && (e.notes.size > 1 || ringing)) return;
     if (!e || note.pluck > e.pluck || (note.pluck === e.pluck && e.notes.size === 1 && !e.notes.has(note.pc))) {
       this.#begin(note.start, note.pluck, [note]);
     }
@@ -108,15 +110,15 @@ export class SongListener {
     if (!sounding.length) return;
     if (!e) { if (t - this.pluckAt >= SETTLE_MS) this.#begin(t, this.pluck, sounding); return; }
     if (t - e.start < SETTLE_MS) return;
-    const settled = t - this.pluckAt >= SETTLE_MS;
+    const settled = t - this.pluckAt >= SETTLE_MS, young = t - e.start < GROW_MS;
     const extra = sounding.filter((n) => !e.notes.has(n.pc));
-    if (e.pluck !== this.pluck && settled) {
+    if (e.pluck !== this.pluck && settled && !young) {
       // Strummed again. The same notes mean the same chord, so it isn't listed twice.
       if (extra.length) this.#begin(t, this.pluck, sounding); else e.pluck = this.pluck;
     } else if (extra.length >= 2 && extra.length > sounding.length / 2 && (e.notes.size > 1 || t - e.start >= GROW_MS)) {
       this.#begin(t, this.pluck, sounding);          // changed chord mid-strumming, or very softly
-    } else if (settled && t - e.start < GROW_MS) {
-      // A strum's first string is often heard before the rest: fill in the chord
+    } else if (young) {
+      // Quiet strings are often heard a moment after the rest, even when strumming fast: fill in
       for (const n of extra) e.notes.set(n.pc, n.midi);
     }
   }

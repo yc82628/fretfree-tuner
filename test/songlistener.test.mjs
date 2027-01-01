@@ -85,3 +85,10 @@ test('the answer doesn\'t flip between a key and its relative on tiny difference
   set(500, 4000);
   assert.equal(keyId(l.key().best.key), 'Am', 'but it does change when the music clearly does');
 });
+
+test('strumming one chord fast (about three times a second) fills one box, without extra single notes', () => {
+  const strums = Array.from({ length: 6 }, () => [D, 0.35]);
+  assert.deepEqual(pcs(play(strums)), [[2, 9, 6]]);
+  // ...and the next chord still gets its own box
+  assert.deepEqual(pcs(play([...strums, ...Array.from({ length: 6 }, () => [G, 0.35])])), [[2, 9, 6], [7, 11, 2]]);
+});

@@ -8,7 +8,7 @@ A free, open-source tuner for guitar, bass and ukulele. No ads, no accounts, no 
 
 - **Tunes from your instrument's real sound**: it hears even quiet notes on a laptop mic. A headstock view (its own for guitar, bass and ukulele) lights up the string you're playing, a needle meter shows how far flat or sharp you are, and the circle around the note turns red, amber or green with plain-English hints ("Too low — tighten ↑")
 - **Satisfying finish**: hold a string in tune and a green outline draws around the circle, a bright chime plays, and that string gets a green outline on the headstock (the chime can be turned off in Settings)
-- **Songwriting helper** (new, still being built): strum some chords or play a riff and see the notes, the likely key, and the chords that fit it, with finger shapes for guitar and ideas for where to go next. It suggests, you decide: change the key by hand any time
+- **Songwriting helper** (new, beta): strum some chords or play a riff and see the notes, the likely key, and the chords that fit it, with finger shapes for guitar and ideas for where to go next. It suggests, you decide: change the key by hand any time. Hearing chords is new: some chords can come out with a missing note, so letting each one ring helps
 - **Guitar**: Standard, Drop D, Half step down, D Standard, Drop C♯, Drop C, Drop B, Open G, Open D, Open E, DADGAD
 - **Bass**: Standard (E A D G), Drop D, Half step down, D Standard, BEAD, and 5-string (low B)
 - **Ukulele**: Standard re-entrant G C E A, Low G, D tuning, and Baritone (D G B E)
@@ -92,6 +92,7 @@ For developers: open `http://localhost:5173/?debug` and run `tunerDebug.tone(82.
 - [x] Android APK, built by GitHub Actions
 - [x] Web version on GitHub Pages (try it without installing)
 - [x] Bass and ukulele
+- [x] Songwriting helper: find the key, chords that fit, finger shapes
 - [ ] Custom tunings
 
 ## License
